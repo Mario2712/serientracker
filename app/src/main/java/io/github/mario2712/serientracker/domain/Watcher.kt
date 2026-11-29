@@ -13,10 +13,10 @@ enum class Watcher(val label: String, val excelCode: String) {
     }
 }
 
-/** List filter for [Watcher]. "Meine" includes the series watched together. */
+/** List filter for [Watcher]: "Meine" and "Johannas" are the series each watches alone. */
 enum class WatcherFilter(val label: String, private val matches: Set<Watcher>) {
-    MINE("Meine", setOf(Watcher.ME, Watcher.BOTH)),
-    JOHANNA("Johannas", setOf(Watcher.JOHANNA, Watcher.BOTH)),
+    MINE("Meine", setOf(Watcher.ME)),
+    JOHANNA("Johannas", setOf(Watcher.JOHANNA)),
     TOGETHER("Gemeinsam", setOf(Watcher.BOTH)),
     ;
 

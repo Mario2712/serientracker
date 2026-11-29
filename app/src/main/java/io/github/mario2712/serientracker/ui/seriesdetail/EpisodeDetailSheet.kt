@@ -270,7 +270,7 @@ fun EpisodeDetailSheet(
             }
             if (viewings.isEmpty()) {
                 Text("noch nicht gesehen", style = MaterialTheme.typography.bodyMedium)
-                OutlinedButton(onClick = { editing = Viewing(null, null, ZoneId.systemDefault().id, false) }) {
+                OutlinedButton(onClick = { editing = Viewing(null, null, ZoneId.systemDefault().id, false, null) }) {
                     Text("Mit Datum abhaken")
                 }
             }

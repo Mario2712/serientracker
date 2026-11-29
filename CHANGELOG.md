@@ -15,6 +15,10 @@ Nach dem Merge auf `main` erstellt CI daraus automatisch das Release `vx.y.z` mi
 - **Statistik „Wer schaut?“:** Gesehene Folgen und neu die Sehzeit pro Person zählen jede Sichtung nach ihrem
   „Wer“; „Beide“ zählt für beide und zusätzlich als „davon gemeinsam“.
 - Archiv und Wiederherstellen enthalten die Angaben. Excel-Export unverändert (Spalte „Wer“ = Wer der Serie).
+- **Filter „Meine“ / „Johannas“** zeigen nur noch Serien, die die Person allein schaut; gemeinsame stehen unter „Gemeinsam“.
+- **Statistik in Reitern:** Überblick (Kennzahlen, Wer, Status) · Sehzeit (Sehzeit, Verlauf, Heatmap, Jahresrückblick) ·
+  Bewertung (Bestbewertete, Ich vs. TMDB) · Serien (Genres, Meistgesehene, Wie aktuell, Stapel der Schande, Excel).
+- **Stapel der Schande** enthält nur noch angefangene Serien (mindestens eine Folge oder ein Special gesehen).
 
 ## 1.2.2
 

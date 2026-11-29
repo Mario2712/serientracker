@@ -156,7 +156,8 @@ object StatsCalculator {
             // Not matched yet: only the Excel count, by the series' "Wer".
             if (unsynced) repeat(watched) { countViewing(s.watcher, null) }
 
-            if (s.status != WatchStatus.DROPPED && s.status != WatchStatus.COMPLETED && total > watched) {
+            // Only started series: at least one episode or special watched.
+            if (s.status != WatchStatus.DROPPED && s.status != WatchStatus.COMPLETED && watched > 0 && total > watched) {
                 pile += Bar(s.title, (total - watched).toDouble(), "$watched/$total gesehen", s.id)
             }
             if (!unsynced && episodes.isNotEmpty() && (s.excelTotal != null || s.excelWatched != null) &&

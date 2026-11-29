@@ -36,8 +36,10 @@ class ExcelMappingTest {
     }
 
     @Test
-    fun `watcher filter includes series watched together`() {
-        assertTrue(WatcherFilter.MINE.accepts(Watcher.BOTH))
+    fun `watcher filter mine and johannas mean alone`() {
+        assertEquals(false, WatcherFilter.MINE.accepts(Watcher.BOTH))
+        assertTrue(WatcherFilter.MINE.accepts(Watcher.ME))
+        assertEquals(false, WatcherFilter.JOHANNA.accepts(Watcher.BOTH))
         assertTrue(WatcherFilter.JOHANNA.accepts(Watcher.JOHANNA))
         assertEquals(false, WatcherFilter.TOGETHER.accepts(Watcher.ME))
         assertEquals(false, WatcherFilter.MINE.accepts(null))

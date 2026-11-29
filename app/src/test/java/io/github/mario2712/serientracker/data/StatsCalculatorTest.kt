@@ -103,8 +103,9 @@ class StatsCalculatorTest {
         assertEquals(5.0, stats.watcherEpisodes.first { it.label == "Ich" }.value, 0.0)
         assertEquals(3.0, stats.watcherEpisodes.first { it.label == "Johanna" }.value, 0.0)
         assertEquals(3.0, stats.watcherEpisodes.first { it.label == "davon gemeinsam" }.value, 0.0)
-        assertEquals("24", stats.pileOfShame.first().label)
-        assertEquals(192.0, stats.pileOfShame.first().value, 0.0)
+        // Only started series: "24" (nothing watched yet) is not on the pile.
+        assertEquals(listOf("Community", "Dark"), stats.pileOfShame.map { it.label })
+        assertEquals(2.0, stats.pileOfShame.first().value, 0.0)
         assertEquals(3, stats.statusCounts.size)
     }
 
