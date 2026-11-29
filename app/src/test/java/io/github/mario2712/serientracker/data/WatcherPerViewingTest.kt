@@ -101,6 +101,28 @@ class WatcherPerViewingTest {
     }
 
     @Test
+    fun `who is noted before ticking and kept when ticked`() = runTest {
+        val e = ep(s1, 1).id
+        repo.setViewingWatcher(seriesId, e, null, Watcher.JOHANNA) // not watched yet
+        repo.setEpisodeWatched(seriesId, e, true)
+        assertEquals("JOHANNA", ep(s1, 1).watchedBy)
+        repo.setSeasonWatched(seriesId, s1, true)
+        assertEquals("JOHANNA", ep(s1, 1).watchedBy)
+        repo.setEpisodeWatched(seriesId, e, false)
+        assertNull(ep(s1, 1).watchedBy)
+    }
+
+    @Test
+    fun `watch only from an unwatched episode switches the series`() = runTest {
+        repo.setSeasonWatched(seriesId, s1, true)
+        repo.watchOnlyFrom(seriesId, ep(s2, 1).id, Watcher.JOHANNA)
+        assertEquals(Watcher.JOHANNA, db.seriesDao().getSeries(seriesId)!!.watcher)
+        assertEquals(Watcher.BOTH, watcherOf(s1, 2))
+        repo.setEpisodeWatched(seriesId, ep(s2, 1).id, true)
+        assertEquals(Watcher.JOHANNA, watcherOf(s2, 1))
+    }
+
+    @Test
     fun `archive keeps who watched`() = runTest {
         repo.setSeasonWatched(seriesId, s1, true)
         repo.setViewingWatcher(seriesId, ep(s1, 2).id, null, Watcher.JOHANNA)
