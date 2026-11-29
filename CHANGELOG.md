@@ -3,6 +3,19 @@
 Neue Version: `version.txt` anheben und hier einen Abschnitt `## x.y.z` ergänzen.
 Nach dem Merge auf `main` erstellt CI daraus automatisch das Release `vx.y.z` mit APK.
 
+## 1.3.0
+
+- **Wer hat geschaut – pro Folge:** Jede Sichtung merkt sich Ich / Johanna / Beide. Ohne eigene Angabe gilt das
+  „Wer“ der Serie. Im Folgen-Detail (lange drücken) lässt sich das für jede Sichtung ändern.
+- **„Ab dieser Folge nur noch …“** im Folgen-Detail, z. B. wenn jemand aussteigt: Frühere Folgen behalten, wer sie
+  geschaut hat; diese und spätere Folgen sowie neue Häkchen zählen für die gewählte Person, und das „Wer“ der Serie
+  wird umgestellt.
+- **Stand je Person** in der Serie, wenn er auseinandergeht (z. B. „Ich: bis S03E10 · Johanna: bis S02E04“).
+  Folgen, die nicht dem „Wer“ der Serie entsprechen, tragen ein Kürzel (Ich / J / B).
+- **Statistik „Wer schaut?“:** Gesehene Folgen und neu die Sehzeit pro Person zählen jede Sichtung nach ihrem
+  „Wer“; „Beide“ zählt für beide und zusätzlich als „davon gemeinsam“.
+- Archiv und Wiederherstellen enthalten die Angaben. Excel-Export unverändert (Spalte „Wer“ = Wer der Serie).
+
 ## 1.2.2
 
 - Bewertungs-Schieberegler (Folgen und Serien): Der Wert springt nicht mehr gelegentlich eine Stufe zurück

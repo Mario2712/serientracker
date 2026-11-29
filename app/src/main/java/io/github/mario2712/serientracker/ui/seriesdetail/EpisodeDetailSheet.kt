@@ -2,6 +2,7 @@ package io.github.mario2712.serientracker.ui.seriesdetail
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -18,6 +19,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.DatePicker
 import androidx.compose.material3.DatePickerDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -50,10 +52,12 @@ import androidx.compose.ui.unit.dp
 import io.github.mario2712.serientracker.data.local.EpisodeEntity
 import io.github.mario2712.serientracker.data.local.EpisodeViewEntity
 import io.github.mario2712.serientracker.data.local.HOME_ZONE
+import io.github.mario2712.serientracker.data.local.effectiveWatcher
 import io.github.mario2712.serientracker.data.local.isWatched
 import io.github.mario2712.serientracker.data.local.zoneOf
 import io.github.mario2712.serientracker.domain.EpisodeKind
 import io.github.mario2712.serientracker.domain.Progress
+import io.github.mario2712.serientracker.domain.Watcher
 import java.time.Instant
 import java.time.LocalDate
 import java.time.LocalTime
@@ -76,6 +80,8 @@ fun EpisodeChip(
     onLongClick: () -> Unit,
     /** Number of viewings; shown as "2×" from two on. */
     viewings: Int = 1,
+    /** Who watched, when it differs from the series ("Ich", "J", "B"). */
+    badge: String? = null,
 ) {
     val haptic = LocalHapticFeedback.current
     val colors = MaterialTheme.colorScheme
@@ -118,6 +124,10 @@ fun EpisodeChip(
                 Spacer(Modifier.width(4.dp))
                 Text("${viewings}×", style = MaterialTheme.typography.labelSmall, color = colors.primary)
             }
+            if (badge != null && watched && !hidden) {
+                Spacer(Modifier.width(4.dp))
+                Text(badge, style = MaterialTheme.typography.labelSmall, color = colors.tertiary)
+            }
         }
     }
 }
@@ -125,7 +135,15 @@ fun EpisodeChip(
 /** One special in the specials list: running number, title, air date; tap ticks, long press opens details. */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-fun SpecialRow(number: Int?, episode: EpisodeEntity, onClick: () -> Unit, onLongClick: () -> Unit, viewings: Int = 1) {
+fun SpecialRow(
+    number: Int?,
+    episode: EpisodeEntity,
+    onClick: () -> Unit,
+    onLongClick: () -> Unit,
+    viewings: Int = 1,
+    /** Who watched, when it differs from the series. */
+    badge: String? = null,
+) {
     val haptic = LocalHapticFeedback.current
     val hidden = episode.kind == EpisodeKind.HIDDEN
     val watched = episode.isWatched && !hidden
@@ -162,6 +180,7 @@ fun SpecialRow(number: Int?, episode: EpisodeEntity, onClick: () -> Unit, onLong
                 "eigenes Special".takeIf { episode.isCustom },
                 episode.rating?.let { "★ $it" },
                 "${viewings}× gesehen".takeIf { viewings > 1 && watched },
+                badge?.takeIf { watched }?.let { "Wer: ${badgeLabel(it)}" },
                 "ausgeblendet – antippen zum Zählen".takeIf { hidden },
             )
             if (info.isNotEmpty()) {
@@ -200,12 +219,21 @@ fun EpisodeDetailSheet(
     onRate: (Int?) -> Unit,
     onKind: (EpisodeKind) -> Unit,
     onDelete: () -> Unit,
+    /** The series' "Wer" (used for viewings without their own). */
+    seriesWatcher: Watcher? = null,
+    /** viewId null = first viewing; watcher null = like the series. */
+    onSetViewingWatcher: (Long?, Watcher?) -> Unit = { _, _ -> },
+    /** "Ab dieser Folge nur noch …". */
+    onWatchOnlyFrom: (Watcher) -> Unit = {},
 ) {
     // The viewing whose date is being changed (or a new first viewing "with date").
     var editing by remember { mutableStateOf<Viewing?>(null) }
+    // The viewing whose "Wer" is being changed.
+    var choosingWatcher by remember { mutableStateOf<Viewing?>(null) }
+    var askOnlyFrom by remember { mutableStateOf(false) }
     val viewings = buildList {
-        episode.watchedAt?.let { add(Viewing(null, it, episode.watchedZone ?: HOME_ZONE, episode.watchedAtImported)) }
-        views.forEach { add(Viewing(it.id, it.watchedAt, it.zoneId, it.imported)) }
+        episode.watchedAt?.let { add(Viewing(null, it, episode.watchedZone ?: HOME_ZONE, episode.watchedAtImported, episode.watchedBy)) }
+        views.forEach { add(Viewing(it.id, it.watchedAt, it.zoneId, it.imported, it.watchedBy)) }
     }
     ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
         Column(
@@ -255,6 +283,13 @@ fun EpisodeDetailSheet(
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                         Text(viewingText(v), style = MaterialTheme.typography.bodyMedium)
+                        val who = effectiveWatcher(v.watchedBy, seriesWatcher)
+                        Text(
+                            "Wer: " + (who?.label ?: "ohne Angabe") + (if (v.watchedBy == null) " (wie Serie)" else "") + " ▾",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.clip(MaterialTheme.shapes.small).clickable { choosingWatcher = v }.padding(vertical = 4.dp),
+                        )
                     }
                     TextButton(onClick = { editing = v }) { Text("Datum") }
                     if (viewings.size > 1) {
@@ -264,6 +299,7 @@ fun EpisodeDetailSheet(
             }
             if (episode.isWatched) {
                 OutlinedButton(onClick = onWatchAgain) { Text("Nochmal gesehen") }
+                TextButton(onClick = { askOnlyFrom = true }) { Text("Ab dieser Folge nur noch …") }
             }
 
             // Same control as the series rating: slider 0..10, 0 = no rating. Saved when released.
@@ -306,6 +342,27 @@ fun EpisodeDetailSheet(
         }
     }
 
+    choosingWatcher?.let { v ->
+        WatcherChoiceDialog(
+            title = "Wer hat geschaut?",
+            text = null,
+            options = Watcher.entries.map { it.label to it } + ("Wie Serie (${seriesWatcher?.label ?: "ohne Angabe"})" to null),
+            onDismiss = { choosingWatcher = null },
+            onChoose = { choosingWatcher = null; onSetViewingWatcher(v.viewId, it) },
+        )
+    }
+
+    if (askOnlyFrom) {
+        WatcherChoiceDialog(
+            title = "Ab dieser Folge nur noch …",
+            text = "Frühere Folgen behalten, wer sie geschaut hat. Diese und spätere gesehene Folgen sowie alle neuen " +
+                "Häkchen zählen für die gewählte Person; das „Wer“ der Serie wird umgestellt.",
+            options = Watcher.entries.map { it.label to it },
+            onDismiss = { askOnlyFrom = false },
+            onChoose = { w -> askOnlyFrom = false; w?.let(onWatchOnlyFrom) },
+        )
+    }
+
     editing?.let { v ->
         // Dates are shown and changed in the zone where the viewing was ticked.
         val zone = zoneOf(v.zone)
@@ -337,7 +394,39 @@ fun EpisodeDetailSheet(
 }
 
 /** One viewing as shown in the sheet; [viewId] null = first viewing (stored in the episode). */
-private data class Viewing(val viewId: Long?, val at: Long?, val zone: String, val imported: Boolean)
+private data class Viewing(val viewId: Long?, val at: Long?, val zone: String, val imported: Boolean, val watchedBy: String?)
+
+/** Full name for a "who" badge. */
+private fun badgeLabel(badge: String) = when (badge) {
+    "J" -> Watcher.JOHANNA.label
+    "B" -> Watcher.BOTH.label
+    else -> Watcher.ME.label
+}
+
+/** Choice of a person; the options are stacked full width so nothing gets cut off. */
+@Composable
+private fun WatcherChoiceDialog(
+    title: String,
+    text: String?,
+    options: List<Pair<String, Watcher?>>,
+    onDismiss: () -> Unit,
+    onChoose: (Watcher?) -> Unit,
+) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(title) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                text?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
+                options.forEach { (label, watcher) ->
+                    OutlinedButton(onClick = { onChoose(watcher) }, modifier = Modifier.fillMaxWidth()) { Text(label) }
+                }
+                TextButton(onClick = onDismiss, modifier = Modifier.fillMaxWidth()) { Text("Abbrechen") }
+            }
+        },
+        confirmButton = {},
+    )
+}
 
 @Composable
 private fun Detail(label: String, value: String) {

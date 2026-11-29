@@ -1,5 +1,7 @@
 package io.github.mario2712.serientracker.ui.seriesdetail
 
+import io.github.mario2712.serientracker.domain.WatcherProgress
+import io.github.mario2712.serientracker.data.local.EpisodeViewEntity
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -89,6 +91,7 @@ fun SeriesDetailScreen(
     val title = (state as? SeriesDetailUiState.Loaded)?.data?.series?.displayTitle.orEmpty()
     var newRun by rememberSaveable { mutableStateOf(false) }
     val rewatchCounts by viewModel.rewatchCounts.collectAsStateWithLifecycle()
+    val seriesViews by viewModel.seriesViews.collectAsStateWithLifecycle()
 
     Scaffold(
         topBar = {
@@ -151,6 +154,7 @@ fun SeriesDetailScreen(
                     onAddSpecial = { addSpecial = true },
                     rewatchCounts = rewatchCounts,
                     onWatchSeasonAgain = viewModel::watchSeasonAgain,
+                    seriesViews = seriesViews,
                 )
             }
         }
@@ -207,6 +211,9 @@ fun SeriesDetailScreen(
                 selectedEpisodeId = null
                 viewModel.deleteCustomEpisode(episode.id)
             },
+            seriesWatcher = (state as? SeriesDetailUiState.Loaded)?.data?.series?.watcher,
+            onSetViewingWatcher = { viewId, watcher -> viewModel.setViewingWatcher(episode.id, viewId, watcher) },
+            onWatchOnlyFrom = { viewModel.watchOnlyFrom(episode.id, it) },
         )
     }
 
@@ -242,7 +249,10 @@ private fun DetailContent(
     onAddSpecial: () -> Unit,
     rewatchCounts: Map<Long, Int> = emptyMap(),
     onWatchSeasonAgain: (Long) -> Unit = {},
+    seriesViews: List<EpisodeViewEntity> = emptyList(),
 ) {
+    val viewsByEpisode = remember(seriesViews) { seriesViews.groupBy { it.episodeId } }
+    val personProgress = remember(data, seriesViews) { WatcherProgress.personProgress(data, seriesViews) }
     // Hidden episodes do not count anywhere.
     val all = data.seasons.flatMap { s -> s.episodes.filter { it.counts }.map { s.season.number to it } }
     val watched = all.count { it.second.isWatched }
@@ -257,7 +267,19 @@ private fun DetailContent(
             item { CatchUpBanner(onStop = onStopCatchUp) }
         }
         item {
-            Header(data = data, watched = watched, total = all.size, message = message, showExcel = showExcel)
+            Column {
+                Header(data = data, watched = watched, total = all.size, message = message, showExcel = showExcel)
+                // Where each person stands, when they differ (someone dropped out or watched alone).
+                personProgress?.let { pp ->
+                    Text(
+                        pp.entries.joinToString(" · ") { (who, item) ->
+                            if (item == null) "${who.label}: noch nichts" else "${who.label}: bis ${WatcherProgress.label(item)}"
+                        },
+                        style = MaterialTheme.typography.bodyMedium,
+                        modifier = Modifier.padding(top = 8.dp),
+                    )
+                }
+            }
         }
         val s = data.series
         if (s.overview != null || s.tmdbRating != null || s.castSummary != null || s.trailerKey != null) {
@@ -300,6 +322,7 @@ private fun DetailContent(
                 onEpisodeDetails = onEpisodeDetails,
                 rewatchCounts = rewatchCounts,
                 onWatchSeasonAgain = { onWatchSeasonAgain(season.season.id) },
+                badge = { ep -> WatcherProgress.badge(ep, viewsByEpisode[ep.id].orEmpty(), data.series.watcher) },
             )
         }
         if (data.importProgress == null && data.seasons.isNotEmpty()) {
@@ -492,6 +515,7 @@ private fun SeasonCard(
     onEpisodeDetails: (Long) -> Unit,
     rewatchCounts: Map<Long, Int> = emptyMap(),
     onWatchSeasonAgain: () -> Unit = {},
+    badge: (EpisodeEntity) -> String? = { null },
 ) {
     var expanded by rememberSaveable(season.season.id) { mutableStateOf(initiallyExpanded) }
     val counting = season.episodes.filter { it.counts }
@@ -536,6 +560,7 @@ private fun SeasonCard(
                         onClick = { onTapEpisode(ep) },
                         onLongClick = { onEpisodeDetails(ep.id) },
                         viewings = 1 + (rewatchCounts[ep.id] ?: 0),
+                        badge = badge(ep),
                     )
                 }
                 if (allWatched) {
@@ -555,6 +580,7 @@ private fun SeasonCard(
                         onClick = { onTapEpisode(ep) },
                         onLongClick = { onEpisodeDetails(ep.id) },
                         viewings = 1 + (rewatchCounts[ep.id] ?: 0),
+                        badge = badge(ep),
                     )
                 }
             }

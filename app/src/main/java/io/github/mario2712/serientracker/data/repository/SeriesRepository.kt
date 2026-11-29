@@ -10,12 +10,16 @@ import io.github.mario2712.serientracker.data.local.SeasonEntity
 import io.github.mario2712.serientracker.data.local.SeriesEntity
 import io.github.mario2712.serientracker.data.local.SeriesOverview
 import io.github.mario2712.serientracker.data.local.SeriesWithSeasons
+import io.github.mario2712.serientracker.data.local.isWatched
 import io.github.mario2712.serientracker.data.local.zoneOf
 import io.github.mario2712.serientracker.domain.EpisodeKind
 import io.github.mario2712.serientracker.domain.Progress
 import io.github.mario2712.serientracker.domain.TitleMatcher
 import io.github.mario2712.serientracker.domain.WatchStatus
+import io.github.mario2712.serientracker.domain.Watcher
+import io.github.mario2712.serientracker.domain.WatcherProgress
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.first
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
@@ -145,7 +149,7 @@ class SeriesRepository(
                 episodeDao.getEpisodes(season.id).map {
                     it.copy(
                         id = 0, seasonId = seasonId, watchedAt = null, watchedAtImported = false,
-                        watchedZone = null, rating = null,
+                        watchedZone = null, watchedBy = null, rating = null,
                     )
                 },
             )
@@ -234,6 +238,7 @@ class SeriesRepository(
             val next = viewDao.forEpisode(episodeId).firstOrNull()
             if (next != null) {
                 episodeDao.setWatched(episodeId, next.watchedAt, next.imported, next.zoneId)
+                episodeDao.setWatchedBy(listOf(episodeId), next.watchedBy)
                 viewDao.delete(next.id)
             } else {
                 episodeDao.setWatched(episodeId, null, false, null)
@@ -241,6 +246,36 @@ class SeriesRepository(
         }
         afterProgressChange(seriesId, Progress.Change.UNWATCHED)
     }
+
+    /** Who watched one viewing ([viewId] null = first viewing); null or the series' "Wer" = like the series. */
+    suspend fun setViewingWatcher(seriesId: Long, episodeId: Long, viewId: Long?, watcher: Watcher?) = db.withTransaction {
+        val series = seriesDao.getSeries(seriesId) ?: return@withTransaction
+        val stored = watcher?.takeIf { it != series.watcher }?.name
+        if (viewId == null) episodeDao.setWatchedBy(listOf(episodeId), stored) else viewDao.setWatchedBy(listOf(viewId), stored)
+        seriesDao.touch(seriesId)
+    }
+
+    /**
+     * "Ab dieser Folge nur noch …": earlier viewings keep who watched them (the old series "Wer" is written into
+     * them), this and later viewings follow the series, and the series' "Wer" becomes [watcher].
+     */
+    suspend fun watchOnlyFrom(seriesId: Long, episodeId: Long, watcher: Watcher) = db.withTransaction {
+        val data = seriesDao.observeSeries(seriesId).first() ?: return@withTransaction
+        val items = WatcherProgress.timeline(data).map { it.episode }
+        val index = items.indexOfFirst { it.id == episodeId }.takeIf { it >= 0 } ?: return@withTransaction
+        val views = viewDao.forEpisodes(items.map { it.id }).groupBy { it.episodeId }
+        val earlier = items.take(index).filter { it.isWatched }
+        val later = items.drop(index).filter { it.isWatched }
+        data.series.watcher?.let { old ->
+            episodeDao.setWatchedBy(earlier.filter { it.watchedBy == null }.map { it.id }, old.name)
+            viewDao.setWatchedBy(earlier.flatMap { views[it.id].orEmpty() }.filter { it.watchedBy == null }.map { it.id }, old.name)
+        }
+        episodeDao.setWatchedBy(later.map { it.id }, null)
+        viewDao.setWatchedBy(later.flatMap { views[it.id].orEmpty() }.map { it.id }, null)
+        seriesDao.update(data.series.copy(watcher = watcher, updatedAt = System.currentTimeMillis()))
+    }
+
+    fun observeSeriesViews(seriesId: Long): Flow<List<EpisodeViewEntity>> = viewDao.observeForSeries(seriesId)
 
     /** Corrected date of a viewing ([viewId] null = first viewing); a chosen date is always exact. */
     suspend fun setViewingTime(seriesId: Long, episodeId: Long, viewId: Long?, watchedAt: Long, zone: String) =

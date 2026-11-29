@@ -99,7 +99,10 @@ class StatsCalculatorTest {
     @Test
     fun `watchers, status and pile of shame`() {
         assertEquals(2.0, stats.watcherSeries.first { it.label == "Ich" }.value, 0.0)
-        assertEquals(3.0, stats.watcherEpisodes.first { it.label == "Beide" }.value, 0.0)
+        // Per viewing: "Beide" counts for both and once as "davon gemeinsam".
+        assertEquals(5.0, stats.watcherEpisodes.first { it.label == "Ich" }.value, 0.0)
+        assertEquals(3.0, stats.watcherEpisodes.first { it.label == "Johanna" }.value, 0.0)
+        assertEquals(3.0, stats.watcherEpisodes.first { it.label == "davon gemeinsam" }.value, 0.0)
         assertEquals("24", stats.pileOfShame.first().label)
         assertEquals(192.0, stats.pileOfShame.first().value, 0.0)
         assertEquals(3, stats.statusCounts.size)

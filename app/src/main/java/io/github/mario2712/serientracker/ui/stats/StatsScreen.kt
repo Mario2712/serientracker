@@ -192,6 +192,12 @@ private fun StatsContent(s: Stats, showExcel: Boolean, onOpenSeries: (Long) -> U
                 Spacer(Modifier.height(8.dp))
                 Text("Gesehene Folgen", style = MaterialTheme.typography.labelLarge)
                 Bars(s.watcherEpisodes, unit = "")
+                if (s.watcherHours.isNotEmpty()) {
+                    Spacer(Modifier.height(8.dp))
+                    Text("Sehzeit (Stunden)", style = MaterialTheme.typography.labelLarge)
+                    Bars(s.watcherHours, unit = "h")
+                }
+                Hint("Folgen und Sehzeit nach Sichtung: „Beide“ zählt für beide, jede Sichtung mit ihrem eigenen „Wer“.")
             }
         }
         item { YearReviewSection(s.extras.years, onOpenSeries) }
