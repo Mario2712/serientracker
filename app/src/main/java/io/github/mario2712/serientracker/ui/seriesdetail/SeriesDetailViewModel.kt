@@ -86,6 +86,20 @@ class SeriesDetailViewModel(
     val rewatchCounts: StateFlow<Map<Long, Int>> = repository.observeRewatchCounts(seriesId)
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyMap())
 
+    /** All further viewings of this series, for "who" badges and per person progress. */
+    val seriesViews: StateFlow<List<EpisodeViewEntity>> = repository.observeSeriesViews(seriesId)
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
+    /** Who watched one viewing; [viewId] null = first viewing, [watcher] null = like the series. */
+    fun setViewingWatcher(episodeId: Long, viewId: Long?, watcher: Watcher?) {
+        viewModelScope.launch { repository.setViewingWatcher(seriesId, episodeId, viewId, watcher) }
+    }
+
+    /** "Ab dieser Folge nur noch …". */
+    fun watchOnlyFrom(episodeId: Long, watcher: Watcher) {
+        viewModelScope.launch { repository.watchOnlyFrom(seriesId, episodeId, watcher) }
+    }
+
     /** Further viewings of one episode (for the episode sheet). */
     fun views(episodeId: Long): Flow<List<EpisodeViewEntity>> = repository.observeViews(episodeId)
 

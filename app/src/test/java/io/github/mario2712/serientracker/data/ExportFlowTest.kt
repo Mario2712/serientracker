@@ -121,7 +121,7 @@ class ExportFlowTest {
     }
 
     @Test
-    fun `migration 2 to 7 keeps data, flags imported watches, marks specials and sets zones`() {
+    fun `migration 2 to 8 keeps data, flags imported watches, marks specials and sets zones`() {
         val context = ApplicationProvider.getApplicationContext<Context>()
         val name = "migration-test.db"
         context.deleteDatabase(name)
@@ -158,6 +158,9 @@ class ExportFlowTest {
                 },
             )
             assertEquals(0, sql.query("SELECT COUNT(*) FROM episode_views").use { it.moveToFirst(); it.getInt(0) })
+            // v8: who watched, null = like the series.
+            assertEquals(0, sql.query("SELECT COUNT(*) FROM episodes WHERE watchedBy IS NOT NULL").use { it.moveToFirst(); it.getInt(0) })
+            assertEquals(0, sql.query("SELECT COUNT(watchedBy) FROM episode_views").use { it.moveToFirst(); it.getInt(0) })
             // Excel counts of not yet matched series are copied from import_progress.
             sql.query("SELECT excelWatched, excelTotal FROM series WHERE id = 2").use {
                 it.moveToFirst()

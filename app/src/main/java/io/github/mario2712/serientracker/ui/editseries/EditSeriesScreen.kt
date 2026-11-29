@@ -133,6 +133,12 @@ fun EditSeriesScreen(
                     )
                 }
             }
+            Text(
+                "Gilt für alle Folgen ohne eigenes „Wer“. Steigt jemand aus, in der Folge (lange drücken) " +
+                    "„Ab dieser Folge nur noch …“ wählen.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
 
             OutlinedTextField(
                 value = form.label,

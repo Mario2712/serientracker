@@ -95,12 +95,14 @@ data class BackupEpisode(
     val runtime: Int? = null,
     /** Zone of the first viewing; missing in older archives (= home zone). */
     val watchedZone: String? = null,
+    /** Who watched the first viewing; null = like the series. */
+    val watchedBy: String? = null,
     /** Further viewings (rewatches). */
     val views: List<BackupView> = emptyList(),
 )
 
 @Serializable
-data class BackupView(val watchedAt: Long, val imported: Boolean = false, val zoneId: String = HOME_ZONE)
+data class BackupView(val watchedAt: Long, val imported: Boolean = false, val zoneId: String = HOME_ZONE, val watchedBy: String? = null)
 
 class BackupFormatException(message: String) : Exception(message)
 
@@ -216,12 +218,13 @@ class BackupRepository(
                         runtime = it.runtime,
                         // Older archives have no zone: their viewings were in the home zone.
                         watchedZone = if (it.watchedAt != null) it.watchedZone ?: HOME_ZONE else null,
+                        watchedBy = it.watchedBy?.takeIf { _ -> it.watchedAt != null },
                     )
                 },
             )
             db.episodeViewDao().insertAll(
                 season.episodes.zip(episodeIds).flatMap { (ep, episodeId) ->
-                    ep.views.map { EpisodeViewEntity(episodeId = episodeId, watchedAt = it.watchedAt, imported = it.imported, zoneId = it.zoneId) }
+                    ep.views.map { EpisodeViewEntity(episodeId = episodeId, watchedAt = it.watchedAt, imported = it.imported, zoneId = it.zoneId, watchedBy = it.watchedBy) }
                 },
             )
         }
@@ -281,7 +284,8 @@ class BackupRepository(
                             isCustom = it.isCustom,
                             runtime = it.runtime,
                             watchedZone = it.watchedZone,
-                            views = views[it.id].orEmpty().map { v -> BackupView(v.watchedAt, v.imported, v.zoneId) },
+                            watchedBy = it.watchedBy,
+                            views = views[it.id].orEmpty().map { v -> BackupView(v.watchedAt, v.imported, v.zoneId, v.watchedBy) },
                         )
                     },
                 )

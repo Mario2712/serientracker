@@ -12,7 +12,7 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         SeriesEntity::class, SeasonEntity::class, EpisodeEntity::class, ImportProgressEntity::class,
         EpisodeViewEntity::class,
     ],
-    version = 7,
+    version = 8,
     exportSchema = true,
 )
 abstract class AppDatabase : RoomDatabase() {
@@ -98,9 +98,17 @@ abstract class AppDatabase : RoomDatabase() {
             }
         }
 
+        /** v8: who watched, per viewing (null = like the series). */
+        val MIGRATION_7_8 = object : Migration(7, 8) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE episodes ADD COLUMN watchedBy TEXT")
+                db.execSQL("ALTER TABLE episode_views ADD COLUMN watchedBy TEXT")
+            }
+        }
+
         fun build(context: Context, name: String = NAME): AppDatabase =
             Room.databaseBuilder(context, AppDatabase::class.java, name)
-                .addMigrations(MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7)
+                .addMigrations(MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8)
                 // Version 1 was only the empty skeleton; its data is replaced by the Excel seed.
                 .fallbackToDestructiveMigrationFrom(1)
                 .build()

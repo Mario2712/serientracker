@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
@@ -26,6 +27,8 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Tab
+import androidx.compose.material3.TabRow
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
@@ -139,95 +142,135 @@ fun StatsScreen(
     }
 }
 
+/** Tabs of the statistics screen; each shows only a few sections. */
+private enum class StatsTab(val label: String) { OVERVIEW("Überblick"), TIME("Sehzeit"), RATINGS("Bewertung"), SERIES("Serien") }
+
 @Composable
 private fun StatsContent(s: Stats, showExcel: Boolean, onOpenSeries: (Long) -> Unit) {
-    LazyColumn(
-        contentPadding = PaddingValues(16.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
-    ) {
-        item {
-            Section("Überblick") {
-                KeyValue("Serien", s.seriesCount.toString())
-                KeyValue("Gesehene Folgen", s.watchedEpisodes.toDouble().fmt())
-                KeyValue("Sehzeit", "${s.totalHours.fmt()} Stunden (≈ ${(s.totalHours / 24).fmt()} Tage)")
-                KeyValue("Bewertete Folgen", s.ratedEpisodes.toString())
-                s.avgEpisodeRating?.let { KeyValue("Ø Folgenbewertung", "${it.fmt(1)} / 10") }
-                Hint("Laufzeit bekannt für ${s.runtimeCoverage} % der gesehenen Folgen; fehlende zählen mit dem Median der Serie.")
+    var tab by rememberSaveable { mutableStateOf(StatsTab.OVERVIEW) }
+    Column {
+        TabRow(selectedTabIndex = tab.ordinal) {
+            StatsTab.entries.forEach { t ->
+                Tab(selected = tab == t, onClick = { tab = t }, text = { Text(t.label, maxLines = 1) })
             }
         }
-        item {
-            Section("Meistgeschaute Genres") {
-                Bars(s.genresByEpisodes.take(10), unit = "Folgen")
-                if (s.genresByHours.isNotEmpty()) {
-                    Spacer(Modifier.height(8.dp))
-                    Text("nach Stunden", style = MaterialTheme.typography.labelLarge)
-                    Bars(s.genresByHours.take(10), unit = "h")
-                }
+        LazyColumn(
+            contentPadding = PaddingValues(16.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            when (tab) {
+                StatsTab.OVERVIEW -> overviewTab(s)
+                StatsTab.TIME -> timeTab(s, onOpenSeries)
+                StatsTab.RATINGS -> ratingsTab(s, onOpenSeries)
+                StatsTab.SERIES -> seriesTab(s, showExcel, onOpenSeries)
             }
         }
-        item { RatedSection("Bestbewertete Folgen", s.topEpisodes, "Noch keine Folgen bewertet: lange auf eine Folge drücken.", onOpenSeries) }
-        item { RatedSection("Bestbewertete Staffeln", s.topSeasons, "Ab 2 bewerteten Folgen pro Staffel.", onOpenSeries) }
-        item { RatedSection("Bestbewertete Serien", s.topSeries, "Eigene Serienbewertung, sonst Ø aus mindestens 2 bewerteten Folgen.", onOpenSeries) }
-        item {
-            Section("Sehzeit") {
-                Text("pro Jahr", style = MaterialTheme.typography.labelLarge)
-                Bars(s.hoursPerYear, unit = "h")
+    }
+}
+
+/** Key figures, who watches, status. */
+private fun LazyListScope.overviewTab(s: Stats) {
+    item {
+        Section("Überblick") {
+            KeyValue("Serien", s.seriesCount.toString())
+            KeyValue("Gesehene Folgen", s.watchedEpisodes.toDouble().fmt())
+            KeyValue("Sehzeit", "${s.totalHours.fmt()} Stunden (≈ ${(s.totalHours / 24).fmt()} Tage)")
+            KeyValue("Bewertete Folgen", s.ratedEpisodes.toString())
+            s.avgEpisodeRating?.let { KeyValue("Ø Folgenbewertung", "${it.fmt(1)} / 10") }
+            Hint("Laufzeit bekannt für ${s.runtimeCoverage} % der gesehenen Folgen; fehlende zählen mit dem Median der Serie.")
+        }
+    }
+    item {
+        Section("Wer schaut?") {
+            Text("Serien", style = MaterialTheme.typography.labelLarge)
+            Bars(s.watcherSeries, unit = "")
+            Spacer(Modifier.height(8.dp))
+            Text("Gesehene Folgen", style = MaterialTheme.typography.labelLarge)
+            Bars(s.watcherEpisodes, unit = "")
+            if (s.watcherHours.isNotEmpty()) {
                 Spacer(Modifier.height(8.dp))
-                Text("Serien mit der meisten Sehzeit", style = MaterialTheme.typography.labelLarge)
-                Bars(s.topSeriesByHours, unit = "h", onClick = onOpenSeries)
+                Text("Sehzeit (Stunden)", style = MaterialTheme.typography.labelLarge)
+                Bars(s.watcherHours, unit = "h")
             }
+            Hint("Folgen und Sehzeit nach Sichtung: „Beide“ zählt für beide, jede Sichtung mit ihrem eigenen „Wer“.")
         }
-        item {
-            Section("Verlauf (letzte 12 Monate)") {
-                Bars(s.perMonth, unit = "Folgen")
-                s.mostActiveDay?.let { KeyValue("Aktivster Tag", dayText(it)) }
-                s.longestBinge?.let { KeyValue("Längster Binge", "${it.title}: ${dayText(it)}") }
-                Hint("Nur Folgen mit echtem Abhak-Zeitpunkt, nicht die aus der Excel übernommenen.")
-            }
+    }
+    item { Section("Status") { Bars(s.statusCounts, unit = "") } }
+}
+
+/** When and how much: watch time, timeline, heatmap, year in review. */
+private fun LazyListScope.timeTab(s: Stats, onOpenSeries: (Long) -> Unit) {
+    item {
+        Section("Sehzeit") {
+            Text("pro Jahr", style = MaterialTheme.typography.labelLarge)
+            Bars(s.hoursPerYear, unit = "h")
+            Spacer(Modifier.height(8.dp))
+            Text("Serien mit der meisten Sehzeit", style = MaterialTheme.typography.labelLarge)
+            Bars(s.topSeriesByHours, unit = "h", onClick = onOpenSeries)
         }
-        item {
-            Section("Wer schaut?") {
-                Text("Serien", style = MaterialTheme.typography.labelLarge)
-                Bars(s.watcherSeries, unit = "")
+    }
+    item {
+        Section("Verlauf (letzte 12 Monate)") {
+            Bars(s.perMonth, unit = "Folgen")
+            s.mostActiveDay?.let { KeyValue("Aktivster Tag", dayText(it)) }
+            s.longestBinge?.let { KeyValue("Längster Binge", "${it.title}: ${dayText(it)}") }
+            Hint("Nur Folgen mit echtem Abhak-Zeitpunkt, nicht die aus der Excel übernommenen.")
+        }
+    }
+    item { HeatmapSection(s.extras.heatmap) }
+    item { YearReviewSection(s.extras.years, onOpenSeries) }
+}
+
+/** Own ratings and the comparison with TMDB. */
+private fun LazyListScope.ratingsTab(s: Stats, onOpenSeries: (Long) -> Unit) {
+    item { RatedSection("Bestbewertete Folgen", s.topEpisodes, "Noch keine Folgen bewertet: lange auf eine Folge drücken.", onOpenSeries) }
+    item { RatedSection("Bestbewertete Staffeln", s.topSeasons, "Ab 2 bewerteten Folgen pro Staffel.", onOpenSeries) }
+    item { RatedSection("Bestbewertete Serien", s.topSeries, "Eigene Serienbewertung, sonst Ø aus mindestens 2 bewerteten Folgen.", onOpenSeries) }
+    item { RatingComparisonSection(s.extras.ratingComparison, onOpenSeries) }
+}
+
+/** Genres, most watched, how current, pile of shame, Excel. */
+private fun LazyListScope.seriesTab(s: Stats, showExcel: Boolean, onOpenSeries: (Long) -> Unit) {
+    item {
+        Section("Meistgeschaute Genres") {
+            Bars(s.genresByEpisodes.take(10), unit = "Folgen")
+            if (s.genresByHours.isNotEmpty()) {
                 Spacer(Modifier.height(8.dp))
-                Text("Gesehene Folgen", style = MaterialTheme.typography.labelLarge)
-                Bars(s.watcherEpisodes, unit = "")
+                Text("nach Stunden", style = MaterialTheme.typography.labelLarge)
+                Bars(s.genresByHours.take(10), unit = "h")
             }
         }
-        item { YearReviewSection(s.extras.years, onOpenSeries) }
-        item { RatingComparisonSection(s.extras.ratingComparison, onOpenSeries) }
-        item { DelaySection(s.extras.delay, onOpenSeries) }
-        item { HeatmapSection(s.extras.heatmap) }
-        if (s.mostWatchedEpisodes.isNotEmpty()) {
-            item {
-                Section("Meistgesehene Folgen") {
-                    Bars(s.mostWatchedEpisodes, unit = "×", onClick = onOpenSeries)
-                    Hint("Mehrfach gesehene Folgen zählen bei Sehzeit, Verlauf und Heatmap mehrfach, bei den gesehenen Folgen einmal.")
-                }
-            }
-        }
-        item { Section("Status") { Bars(s.statusCounts, unit = "") } }
+    }
+    if (s.mostWatchedEpisodes.isNotEmpty()) {
         item {
-            Section("Stapel der Schande") {
-                Bars(s.pileOfShame, unit = "offen", onClick = onOpenSeries)
+            Section("Meistgesehene Folgen") {
+                Bars(s.mostWatchedEpisodes, unit = "×", onClick = onOpenSeries)
+                Hint("Mehrfach gesehene Folgen zählen bei Sehzeit, Verlauf und Heatmap mehrfach, bei den gesehenen Folgen einmal.")
             }
         }
-        if (showExcel) item {
-            Section("Abweichungen zur Excel (${s.deviations.size})") {
-                if (s.deviations.isEmpty()) {
-                    Hint("Keine: alle abgeglichenen Serien passen zur Excel.")
-                } else {
-                    Hint("Gesehen/Folgen laut Excel und laut App. Lange auf eine Folge drücken, um sie als Special zu zählen oder auszublenden.")
-                    s.deviations.forEach { d ->
-                        Row(
-                            Modifier.fillMaxWidth().clickable { onOpenSeries(d.seriesId) }.padding(vertical = 6.dp),
-                        ) {
-                            Text(d.title, Modifier.weight(1f), maxLines = 2, overflow = TextOverflow.Ellipsis)
-                            Text(
-                                "Excel ${d.excelWatched ?: "–"}/${d.excelTotal ?: "–"} · App ${d.watched}/${d.total}",
-                                style = MaterialTheme.typography.bodySmall,
-                            )
-                        }
+    }
+    item { DelaySection(s.extras.delay, onOpenSeries) }
+    item {
+        Section("Stapel der Schande") {
+            Bars(s.pileOfShame, unit = "offen", onClick = onOpenSeries)
+            Hint("Angefangene Serien (mindestens eine Folge oder ein Special gesehen), die nicht fertig oder abgebrochen sind.")
+        }
+    }
+    if (showExcel) item {
+        Section("Abweichungen zur Excel (${s.deviations.size})") {
+            if (s.deviations.isEmpty()) {
+                Hint("Keine: alle abgeglichenen Serien passen zur Excel.")
+            } else {
+                Hint("Gesehen/Folgen laut Excel und laut App. Lange auf eine Folge drücken, um sie als Special zu zählen oder auszublenden.")
+                s.deviations.forEach { d ->
+                    Row(
+                        Modifier.fillMaxWidth().clickable { onOpenSeries(d.seriesId) }.padding(vertical = 6.dp),
+                    ) {
+                        Text(d.title, Modifier.weight(1f), maxLines = 2, overflow = TextOverflow.Ellipsis)
+                        Text(
+                            "Excel ${d.excelWatched ?: "–"}/${d.excelTotal ?: "–"} · App ${d.watched}/${d.total}",
+                            style = MaterialTheme.typography.bodySmall,
+                        )
                     }
                 }
             }

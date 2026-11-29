@@ -1,5 +1,7 @@
 package io.github.mario2712.serientracker.data.stats
 
+import io.github.mario2712.serientracker.data.local.effectiveWatcher
+import io.github.mario2712.serientracker.domain.Watcher
 import io.github.mario2712.serientracker.data.local.EpisodeEntity
 import io.github.mario2712.serientracker.data.local.EpisodeViewEntity
 import io.github.mario2712.serientracker.data.local.SeriesWithSeasons
@@ -54,7 +56,10 @@ data class Stats(
     val mostActiveDay: DayRecord?,
     val longestBinge: DayRecord?,
     val watcherSeries: List<Bar>,
+    /** Viewings per person ("Beide" counts for both), plus how many of them together. */
     val watcherEpisodes: List<Bar>,
+    /** Watch time per person in hours, split like [watcherEpisodes]. */
+    val watcherHours: List<Bar> = emptyList(),
     val statusCounts: List<Bar>,
     val pileOfShame: List<Bar>,
     val deviations: List<Deviation>,
@@ -88,6 +93,19 @@ object StatsCalculator {
         val genreMinutes = mutableMapOf<String, Double>()
         val watcherSeries = mutableMapOf<String, Int>()
         val watcherEpisodes = mutableMapOf<String, Int>()
+        val watcherMinutes = mutableMapOf<String, Double>()
+        // One viewing counts for each person who watched it, "together" once more for "Beide".
+        fun countViewing(who: Watcher?, minutes: Double?) {
+            val keys = when (who) {
+                Watcher.BOTH -> listOf(Watcher.ME.label, Watcher.JOHANNA.label, TOGETHER)
+                null -> listOf(NO_WATCHER)
+                else -> listOf(who.label)
+            }
+            keys.forEach { k ->
+                watcherEpisodes.merge(k, 1, Int::plus)
+                if (minutes != null) watcherMinutes.merge(k, minutes, Double::plus)
+            }
+        }
         val yearMinutes = sortedMapOf<String, Double>()
         val seriesMinutes = mutableListOf<Bar>()
         val pile = mutableListOf<Bar>()
@@ -119,7 +137,9 @@ object StatsCalculator {
                 val viewings = listOf(if (ep.watchedAtImported) null else localDate(ep.watchedAt!!, ep.zone)) +
                     extras.map { v -> if (v.imported) null else localDate(v.watchedAt, zoneOf(v.zoneId)) }
                 viewings.filterNotNull().forEach { realWatches += data to it }
-                val m = (ep.runtime ?: median)?.toDouble() ?: continue
+                val runtime = (ep.runtime ?: median)?.toDouble()
+                (listOf(ep.watchedBy) + extras.map { it.watchedBy }).forEach { countViewing(effectiveWatcher(it, s.watcher), runtime) }
+                val m = runtime ?: continue
                 viewings.forEach { day ->
                     minutes += m
                     yearMinutes.merge(day?.year?.toString() ?: NO_DATE, m, Double::plus)
@@ -132,11 +152,12 @@ object StatsCalculator {
                 genreEpisodes.merge(g, watched, Int::plus)
                 if (minutes > 0) genreMinutes.merge(g, minutes, Double::plus)
             }
-            val who = s.watcher?.label ?: "ohne Angabe"
-            watcherSeries.merge(who, 1, Int::plus)
-            watcherEpisodes.merge(who, watched, Int::plus)
+            watcherSeries.merge(s.watcher?.label ?: NO_WATCHER, 1, Int::plus)
+            // Not matched yet: only the Excel count, by the series' "Wer".
+            if (unsynced) repeat(watched) { countViewing(s.watcher, null) }
 
-            if (s.status != WatchStatus.DROPPED && s.status != WatchStatus.COMPLETED && total > watched) {
+            // Only started series: at least one episode or special watched.
+            if (s.status != WatchStatus.DROPPED && s.status != WatchStatus.COMPLETED && watched > 0 && total > watched) {
                 pile += Bar(s.title, (total - watched).toDouble(), "$watched/$total gesehen", s.id)
             }
             if (!unsynced && episodes.isNotEmpty() && (s.excelTotal != null || s.excelWatched != null) &&
@@ -204,7 +225,8 @@ object StatsCalculator {
             mostActiveDay = mostActive,
             longestBinge = binge,
             watcherSeries = watcherSeries.map { Bar(it.key, it.value.toDouble()) }.sortedByDescending { it.value },
-            watcherEpisodes = watcherEpisodes.map { Bar(it.key, it.value.toDouble()) }.sortedByDescending { it.value },
+            watcherEpisodes = watcherBars(watcherEpisodes.mapValues { it.value.toDouble() }),
+            watcherHours = watcherBars(watcherMinutes.mapValues { it.value / 60 }),
             statusCounts = all.groupingBy { it.series.status }.eachCount()
                 .map { Bar(it.key.label, it.value.toDouble()) }.sortedByDescending { it.value },
             pileOfShame = pile.sortedByDescending { it.value }.take(TOP),
@@ -236,4 +258,12 @@ object StatsCalculator {
     private fun List<EpisodeEntity>.average(): Double = mapNotNull { it.rating }.average()
 
     private fun localDate(millis: Long, zone: ZoneId): LocalDate = Instant.ofEpochMilli(millis).atZone(zone).toLocalDate()
+
+    private const val TOGETHER = "davon gemeinsam"
+    private const val NO_WATCHER = "ohne Angabe"
+
+    /** Fixed order: Ich, Johanna, together, without. */
+    private fun watcherBars(values: Map<String, Double>): List<Bar> =
+        listOf(Watcher.ME.label, Watcher.JOHANNA.label, TOGETHER, NO_WATCHER)
+            .mapNotNull { k -> values[k]?.takeIf { it > 0 }?.let { Bar(k, it) } }
 }

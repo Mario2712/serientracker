@@ -110,6 +110,8 @@ data class EpisodeEntity(
     val runtime: Int? = null,
     /** Time zone where the (first) viewing was ticked; null = [HOME_ZONE]. */
     val watchedZone: String? = null,
+    /** Who watched the (first) viewing ([Watcher] name); null = like the series. */
+    val watchedBy: String? = null,
 )
 
 /**
@@ -135,6 +137,8 @@ data class EpisodeViewEntity(
     /** "Watched earlier", no exact date (catch-up mode). */
     @ColumnInfo(defaultValue = "0") val imported: Boolean = false,
     val zoneId: String,
+    /** Who watched this viewing ([Watcher] name); null = like the series. */
+    val watchedBy: String? = null,
 )
 
 /** A real first viewing (id of the episode), for correcting catch-up days. */
@@ -149,6 +153,10 @@ val EpisodeEntity.zone: java.time.ZoneId
 
 fun zoneOf(id: String?): java.time.ZoneId =
     runCatching { java.time.ZoneId.of(id ?: HOME_ZONE) }.getOrDefault(java.time.ZoneId.of(HOME_ZONE))
+
+/** Who watched a viewing: its own value, otherwise the series' "Wer". */
+fun effectiveWatcher(stored: String?, series: io.github.mario2712.serientracker.domain.Watcher?) =
+    stored?.let { s -> io.github.mario2712.serientracker.domain.Watcher.entries.firstOrNull { it.name == s } } ?: series
 
 /** Series title with the extra name, e.g. "Dark · Rewatch 2026". */
 val SeriesEntity.displayTitle: String get() = label?.takeIf { it.isNotBlank() }?.let { "$title · $it" } ?: title

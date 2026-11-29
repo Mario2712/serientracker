@@ -61,11 +61,16 @@ interface EpisodeDao {
     @Query(
         """
         UPDATE episodes SET watchedAt = :watchedAt, watchedAtImported = :imported,
-            watchedZone = CASE WHEN :watchedAt IS NULL THEN NULL ELSE :zone END
+            watchedZone = CASE WHEN :watchedAt IS NULL THEN NULL ELSE :zone END,
+            watchedBy = CASE WHEN :watchedAt IS NULL THEN NULL ELSE watchedBy END
         WHERE id = :episodeId
         """,
     )
     suspend fun setWatched(episodeId: Long, watchedAt: Long?, imported: Boolean = false, zone: String? = HOME_ZONE)
+
+    /** Who watched the first viewing ([io.github.mario2712.serientracker.domain.Watcher] name); null = like the series. */
+    @Query("UPDATE episodes SET watchedBy = :watcher WHERE id IN (:ids)")
+    suspend fun setWatchedBy(ids: List<Long>, watcher: String?)
 
     /** All real (exact) first viewings, for finding catch-up days. */
     @Query("SELECT id, watchedAt, watchedZone FROM episodes WHERE watchedAt IS NOT NULL AND watchedAtImported = 0")
@@ -93,7 +98,7 @@ interface EpisodeDao {
     @Query("SELECT * FROM episodes WHERE seasonId = :seasonId AND kind != 'HIDDEN' ORDER BY number")
     suspend fun countingEpisodes(seasonId: Long): List<EpisodeEntity>
 
-    @Query("UPDATE episodes SET watchedAt = NULL, watchedAtImported = 0, watchedZone = NULL WHERE seasonId = :seasonId")
+    @Query("UPDATE episodes SET watchedAt = NULL, watchedAtImported = 0, watchedZone = NULL, watchedBy = NULL WHERE seasonId = :seasonId")
     suspend fun clearSeasonWatched(seasonId: Long)
 
     @Query(

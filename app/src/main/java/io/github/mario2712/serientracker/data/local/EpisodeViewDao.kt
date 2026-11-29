@@ -32,6 +32,21 @@ interface EpisodeViewDao {
     )
     fun observeCountsForSeries(seriesId: Long): Flow<Map<@MapColumn("episodeId") Long, @MapColumn("cnt") Int>>
 
+    /** All further viewings of one series, for the "who" badges and per person progress. */
+    @Query(
+        """
+        SELECT v.* FROM episode_views v JOIN episodes e ON v.episodeId = e.id JOIN seasons se ON e.seasonId = se.id
+        WHERE se.seriesId = :seriesId
+        """,
+    )
+    fun observeForSeries(seriesId: Long): Flow<List<EpisodeViewEntity>>
+
+    @Query("SELECT * FROM episode_views WHERE episodeId IN (:episodeIds)")
+    suspend fun forEpisodes(episodeIds: List<Long>): List<EpisodeViewEntity>
+
+    @Query("UPDATE episode_views SET watchedBy = :watcher WHERE id IN (:viewIds)")
+    suspend fun setWatchedBy(viewIds: List<Long>, watcher: String?)
+
     @Query("SELECT * FROM episode_views")
     suspend fun getAll(): List<EpisodeViewEntity>
 
