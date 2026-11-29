@@ -3,6 +3,12 @@
 Neue Version: `version.txt` anheben und hier einen Abschnitt `## x.y.z` ergänzen.
 Nach dem Merge auf `main` erstellt CI daraus automatisch das Release `vx.y.z` mit APK.
 
+## 1.3.1
+
+- Folgen-Detail: Neuer Block „Wer schaut?“ (Ich / Johanna / Beide) direkt unter „Gesehen“, gut sichtbar und auch
+  bei noch nicht gesehenen Folgen; die Wahl wird beim Abhaken übernommen.
+- „Ab dieser Folge nur noch …“ ist jetzt immer sichtbar, auch bei noch nicht gesehenen Folgen.
+
 ## 1.3.0
 
 - **Wer hat geschaut – pro Folge:** Jede Sichtung merkt sich Ich / Johanna / Beide. Ohne eigene Angabe gilt das

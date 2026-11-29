@@ -261,6 +261,27 @@ fun EpisodeDetailSheet(
                 )
                 Switch(checked = episode.isWatched, onCheckedChange = onToggle)
             }
+            // Who watched the (first) viewing; also works before ticking: the choice is kept when ticked.
+            val firstWho = effectiveWatcher(episode.watchedBy, seriesWatcher)
+            Text("Wer schaut?", style = MaterialTheme.typography.titleSmall)
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                Watcher.entries.forEach { w ->
+                    FilterChip(
+                        selected = firstWho == w,
+                        onClick = { onSetViewingWatcher(null, w) },
+                        label = { Text(w.label) },
+                    )
+                }
+            }
+            Text(
+                when {
+                    episode.watchedBy == null || firstWho == seriesWatcher -> "wie die Serie"
+                    else -> "abweichend von der Serie (${seriesWatcher?.label ?: "ohne Angabe"})"
+                } + if (episode.isWatched) "" else " · wird beim Abhaken übernommen",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            OutlinedButton(onClick = { askOnlyFrom = true }) { Text("Ab dieser Folge nur noch …") }
             if (viewings.size > 1) {
                 Text(
                     "Haken entfernen löscht alle ${viewings.size} Sichtungen.",
@@ -283,8 +304,9 @@ fun EpisodeDetailSheet(
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                         Text(viewingText(v), style = MaterialTheme.typography.bodyMedium)
+                        // The first viewing's "Wer" is set with the chips above.
                         val who = effectiveWatcher(v.watchedBy, seriesWatcher)
-                        Text(
+                        if (v.viewId != null) Text(
                             "Wer: " + (who?.label ?: "ohne Angabe") + (if (v.watchedBy == null) " (wie Serie)" else "") + " ▾",
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.primary,
@@ -299,7 +321,6 @@ fun EpisodeDetailSheet(
             }
             if (episode.isWatched) {
                 OutlinedButton(onClick = onWatchAgain) { Text("Nochmal gesehen") }
-                TextButton(onClick = { askOnlyFrom = true }) { Text("Ab dieser Folge nur noch …") }
             }
 
             // Same control as the series rating: slider 0..10, 0 = no rating. Saved when released.
