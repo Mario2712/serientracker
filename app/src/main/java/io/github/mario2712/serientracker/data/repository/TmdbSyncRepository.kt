@@ -191,9 +191,9 @@ class TmdbSyncRepository(
                 show.isEnded,
             )
             // First sync: if only specials are open (all regular episodes seen), the Excel verdict
-            // ("fertig"/"aufgeholt") stays; extra TMDB specials alone should not pause the series.
+            // ("fertig"/"aufgeholt") stays; extra TMDB specials alone should not change the series.
             val onlySpecialsOpen = episodeDao.nextUnwatched(seriesId) == null
-            if (progress != null && onlySpecialsOpen && auto == WatchStatus.PAUSED) series.status else auto
+            if (progress != null && onlySpecialsOpen && series.status == WatchStatus.COMPLETED) series.status else auto
         } else {
             series.status
         }

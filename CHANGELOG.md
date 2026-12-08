@@ -3,6 +3,26 @@
 Neue Version: `version.txt` anheben und hier einen Abschnitt `## x.y.z` ergänzen.
 Nach dem Merge auf `main` erstellt CI daraus automatisch das Release `vx.y.z` mit APK.
 
+## 1.4.0
+
+- **Flüssiger:** Die Serienliste lädt mit einer deutlich leichteren Abfrage. Serien-Detail und Liste rechnen nicht
+  mehr auf dem UI-Thread, die Suche wartet kurz beim Tippen, und der TMDB-Abgleich schreibt nur noch geänderte Folgen.
+  Die Excel-Nachberechnung beim Start läuft nur noch einmal.
+- **Pflichtfelder:** Eine neue Serie lässt sich erst speichern, wenn Status und „Wer schaut?“ gewählt sind. Das gilt
+  auch für „Neuer Durchgang“.
+- **Laufende Serien bleiben „Aufgeholt“:** Für den Status zählen nur bereits ausgestrahlte Folgen. Kommt eine neue
+  Folge, bleibt die Serie „Aufgeholt“ und zeigt „n neue Folgen“ (Liste, Serien-Detail und neuer Filter „Neue Folgen“).
+  „Pausiert“ setzt nur noch du selbst. Einmalig fragt die App, welche bisher automatisch pausierten Serien wieder
+  auf „Aufgeholt“ sollen.
+- **Statistik mit sechs Reitern:** Überblick · Sehzeit · Bewertung · Serien · Wir · Rekorde.
+  - Sehzeit: Streaks, Ø Folgen pro Sehtag, Sehzeit pro Monat, Wochentage.
+  - Bewertung: Verteilung 1–10, Ø pro Genre, Staffel-Kurve.
+  - Serien: Abschlussquote, Ø Folgen bis zum Abbruch, schnellste Serien, Prognose „fertig in …“, Jahrzehnte und Länge.
+  - Wir: Sehzeit gemeinsam / Ich / Johanna, Lieblingsgenres je Person, getrennte Wege.
+  - Rekorde: Meilensteine, Rekord-Tag und -Monat, größter Binge, Rewatch-König.
+- **Dein Jahr:** ein Jahresrückblick zum Durchwischen mit Sehzeit, Serie des Jahres, Lieblingsgenre, Binge,
+  bestbewerteter Folge, Seh-Typ und Vergleich zum Vorjahr.
+
 ## 1.3.1
 
 - Folgen-Detail: Neuer Block „Wer schaut?“ (Ich / Johanna / Beide) direkt unter „Gesehen“, gut sichtbar und auch
