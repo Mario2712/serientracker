@@ -33,7 +33,13 @@ class SerienTrackerApp : Application() {
         container.appScope.launch {
             runCatching { container.seedImporter.importIfNeeded() }
                 .onFailure { Log.e("SerienTracker", "Excel-Startdaten konnten nicht geladen werden", it) }
-            runCatching { container.seedImporter.backfillExcelCounts() }
+            // Only once: afterwards new series have no Excel counts anyway, and parsing the seed costs time at start.
+            runCatching {
+                if (!container.settings.excelBackfillDone.first()) {
+                    container.seedImporter.backfillExcelCounts()
+                    container.settings.setExcelBackfillDone()
+                }
+            }
                 .onFailure { Log.e("SerienTracker", "Excel-Vergleichswerte konnten nicht nachgetragen werden", it) }
             // Re-register the background jobs (KEEP: does nothing if they are already scheduled).
             runCatching {

@@ -134,4 +134,23 @@ interface EpisodeDao {
         """,
     )
     suspend fun countWatched(seriesId: Long): Int
+
+    /** Counting episodes that already aired (or have no date), for the automatic status. */
+    @Query(
+        """
+        SELECT COUNT(*) FROM episodes e JOIN seasons se ON e.seasonId = se.id
+        WHERE se.seriesId = :seriesId AND e.kind != 'HIDDEN' AND (e.airDate IS NULL OR e.airDate <= :today)
+        """,
+    )
+    suspend fun countAired(seriesId: Long, today: Long): Int
+
+    /** Watched among [countAired]. */
+    @Query(
+        """
+        SELECT COUNT(*) FROM episodes e JOIN seasons se ON e.seasonId = se.id
+        WHERE se.seriesId = :seriesId AND e.kind != 'HIDDEN' AND (e.airDate IS NULL OR e.airDate <= :today)
+            AND e.watchedAt IS NOT NULL
+        """,
+    )
+    suspend fun countWatchedAired(seriesId: Long, today: Long): Int
 }

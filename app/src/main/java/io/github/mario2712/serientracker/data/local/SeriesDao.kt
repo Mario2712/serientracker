@@ -17,12 +17,9 @@ interface SeriesDao {
         SELECT s.*,
             CASE WHEN ep.total > 0 THEN ep.total ELSE COALESCE(ip.total, 0) END AS totalEpisodes,
             CASE WHEN ep.total > 0 THEN ep.watched ELSE COALESCE(ip.watched, 0) END AS watchedEpisodes,
-            (SELECT se.number FROM episodes e JOIN seasons se ON e.seasonId = se.id
-                WHERE se.seriesId = s.id AND e.kind = 'REGULAR' AND e.watchedAt IS NULL
-                ORDER BY se.number, e.number LIMIT 1) AS nextSeason,
-            (SELECT e.number FROM episodes e JOIN seasons se ON e.seasonId = se.id
-                WHERE se.seriesId = s.id AND e.kind = 'REGULAR' AND e.watchedAt IS NULL
-                ORDER BY se.number, e.number LIMIT 1) AS nextEpisode,
+            ep.nextKey / 100000 AS nextSeason,
+            ep.nextKey % 100000 AS nextEpisode,
+            COALESCE(ep.unwatchedAired, 0) AS unwatchedAired,
             ip.lastSeason AS excelSeason,
             ip.lastEpisode AS excelEpisode,
             (ip.seriesId IS NOT NULL) AS needsSync,
@@ -33,7 +30,10 @@ interface SeriesDao {
             SELECT se.seriesId AS seriesId,
                 COUNT(*) AS total,
                 SUM(CASE WHEN e.watchedAt IS NOT NULL THEN 1 ELSE 0 END) AS watched,
-                AVG(e.rating) AS avgRating
+                AVG(e.rating) AS avgRating,
+                -- First unwatched regular episode, as season * 100000 + number (one pass instead of a subquery per row).
+                MIN(CASE WHEN e.kind = 'REGULAR' AND e.watchedAt IS NULL THEN se.number * 100000 + e.number END) AS nextKey,
+                SUM(CASE WHEN e.watchedAt IS NULL AND (e.airDate IS NULL OR e.airDate <= :today) THEN 1 ELSE 0 END) AS unwatchedAired
             FROM episodes e JOIN seasons se ON e.seasonId = se.id
             WHERE e.kind != 'HIDDEN'
             GROUP BY se.seriesId
@@ -41,7 +41,7 @@ interface SeriesDao {
         ORDER BY s.updatedAt DESC, s.title COLLATE NOCASE
         """,
     )
-    fun observeOverview(): Flow<List<SeriesOverview>>
+    fun observeOverview(today: Long): Flow<List<SeriesOverview>>
 
     @Transaction
     @Query("SELECT * FROM series WHERE id = :id")

@@ -16,6 +16,15 @@ import io.github.mario2712.serientracker.domain.Watcher
 import io.github.mario2712.serientracker.data.local.EpisodeViewEntity
 import kotlinx.coroutines.flow.Flow
 import io.github.mario2712.serientracker.ui.navigation.Routes
+import io.github.mario2712.serientracker.data.local.EpisodeEntity
+import io.github.mario2712.serientracker.data.local.counts
+import io.github.mario2712.serientracker.data.local.isWatched
+import io.github.mario2712.serientracker.domain.WatcherProgress
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.flowOn
+import java.time.LocalDate
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.map
@@ -25,7 +34,23 @@ import kotlinx.coroutines.launch
 sealed interface SeriesDetailUiState {
     data object Loading : SeriesDetailUiState
     data object NotFound : SeriesDetailUiState
-    data class Loaded(val data: SeriesWithSeasons) : SeriesDetailUiState
+    /** Everything the screen shows, computed off the main thread so composition only draws. */
+    data class Loaded(
+        val data: SeriesWithSeasons,
+        val watched: Int = 0,
+        val total: Int = 0,
+        /** Next regular episode: season number and episode. */
+        val next: Pair<Int, EpisodeEntity>? = null,
+        val personProgress: Map<Watcher, WatcherProgress.Item?>? = null,
+        /** Episode id → "Ich" / "J" / "B" when it differs from the series. */
+        val badges: Map<Long, String> = emptyMap(),
+        /** Episode id → number of further viewings. */
+        val rewatchCounts: Map<Long, Int> = emptyMap(),
+        /** Average episode rating and number of rated episodes. */
+        val rated: Pair<Double, Int>? = null,
+        /** Unwatched episodes that already aired (or have no date). */
+        val unwatchedAired: Int = 0,
+    ) : SeriesDetailUiState
 }
 
 class SeriesDetailViewModel(
@@ -78,17 +103,37 @@ class SeriesDetailViewModel(
 
     val seriesId: Long = checkNotNull(savedStateHandle[Routes.ARG_SERIES_ID])
 
-    val uiState: StateFlow<SeriesDetailUiState> = repository.observeSeries(seriesId)
-        .map { if (it == null) SeriesDetailUiState.NotFound else SeriesDetailUiState.Loaded(sorted(it)) }
+    val uiState: StateFlow<SeriesDetailUiState> = combine(
+        repository.observeSeries(seriesId),
+        repository.observeSeriesViews(seriesId),
+        repository.observeRewatchCounts(seriesId),
+    ) { series, views, counts -> if (series == null) SeriesDetailUiState.NotFound else loaded(sorted(series), views, counts) }
+        .flowOn(Dispatchers.Default)
+        .distinctUntilChanged()
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), SeriesDetailUiState.Loading)
 
-    /** Episode id → number of further viewings, for the "2×" badges. */
-    val rewatchCounts: StateFlow<Map<Long, Int>> = repository.observeRewatchCounts(seriesId)
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyMap())
-
-    /** All further viewings of this series, for "who" badges and per person progress. */
-    val seriesViews: StateFlow<List<EpisodeViewEntity>> = repository.observeSeriesViews(seriesId)
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+    private fun loaded(data: SeriesWithSeasons, views: List<EpisodeViewEntity>, counts: Map<Long, Int>): SeriesDetailUiState.Loaded {
+        // Hidden episodes do not count anywhere; "next" follows the regular episodes.
+        val all = data.seasons.flatMap { s -> s.episodes.filter { it.counts }.map { s.season.number to it } }
+        val viewsByEpisode = views.groupBy { it.episodeId }
+        val today = LocalDate.now().toEpochDay()
+        val ratings = all.mapNotNull { it.second.rating }
+        return SeriesDetailUiState.Loaded(
+            data = data,
+            watched = all.count { it.second.isWatched },
+            total = all.size,
+            next = all.firstOrNull { it.second.kind == EpisodeKind.REGULAR && !it.second.isWatched },
+            personProgress = WatcherProgress.personProgress(data, views),
+            badges = buildMap {
+                all.forEach { (_, ep) ->
+                    WatcherProgress.badge(ep, viewsByEpisode[ep.id].orEmpty(), data.series.watcher)?.let { put(ep.id, it) }
+                }
+            },
+            rewatchCounts = counts,
+            rated = ratings.takeIf { it.isNotEmpty() }?.let { it.average() to it.size },
+            unwatchedAired = all.count { !it.second.isWatched && (it.second.airDate ?: Long.MIN_VALUE) <= today },
+        )
+    }
 
     /** Who watched one viewing; [viewId] null = first viewing, [watcher] null = like the series. */
     fun setViewingWatcher(episodeId: Long, viewId: Long?, watcher: Watcher?) {

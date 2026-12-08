@@ -11,6 +11,8 @@ import io.github.mario2712.serientracker.data.local.SeriesEntity
 import io.github.mario2712.serientracker.data.local.SeriesOverview
 import io.github.mario2712.serientracker.data.local.SeriesWithSeasons
 import io.github.mario2712.serientracker.data.local.isWatched
+import io.github.mario2712.serientracker.data.local.counts
+import io.github.mario2712.serientracker.data.local.zone
 import io.github.mario2712.serientracker.data.local.zoneOf
 import io.github.mario2712.serientracker.domain.EpisodeKind
 import io.github.mario2712.serientracker.domain.Progress
@@ -72,7 +74,7 @@ class SeriesRepository(
 
     // --- Reading ----------------------------------------------------------------------------
 
-    fun observeOverview(): Flow<List<SeriesOverview>> = seriesDao.observeOverview()
+    fun observeOverview(): Flow<List<SeriesOverview>> = seriesDao.observeOverview(LocalDate.now().toEpochDay())
 
     fun observeUnsyncedCount(): Flow<Int> = seriesDao.observeUnsyncedCount()
 
@@ -275,6 +277,25 @@ class SeriesRepository(
         seriesDao.update(data.series.copy(watcher = watcher, updatedAt = System.currentTimeMillis()))
     }
 
+    /**
+     * Series that 1.3 and earlier paused automatically: paused, something watched, and every unwatched
+     * aired episode aired after the last viewing (so only new episodes made them "behind").
+     */
+    suspend fun autoPausedCandidates(today: LocalDate = LocalDate.now()): List<SeriesEntity> =
+        seriesDao.getAllWithSeasons().filter { data ->
+            if (data.series.status != WatchStatus.PAUSED) return@filter false
+            val episodes = data.seasons.flatMap { it.episodes }.filter { it.counts }
+            val lastWatched = episodes.mapNotNull { e -> e.watchedAt?.let { Instant.ofEpochMilli(it).atZone(e.zone).toLocalDate() } }.maxOrNull()
+                ?: return@filter false
+            val openAired = episodes.filter { !it.isWatched && (it.airDate ?: Long.MIN_VALUE) <= today.toEpochDay() }
+            openAired.isNotEmpty() && openAired.all { (it.airDate ?: Long.MIN_VALUE) > lastWatched.toEpochDay() }
+        }.map { it.series }
+
+    /** Sets the given series to "caught up" (answer to the one-time question after the update). */
+    suspend fun markCaughtUp(ids: Collection<Long>) = db.withTransaction {
+        ids.forEach { id -> seriesDao.getSeries(id)?.let { seriesDao.update(it.copy(status = WatchStatus.CAUGHT_UP)) } }
+    }
+
     fun observeSeriesViews(seriesId: Long): Flow<List<EpisodeViewEntity>> = viewDao.observeForSeries(seriesId)
 
     /** Corrected date of a viewing ([viewId] null = first viewing); a chosen date is always exact. */
@@ -356,10 +377,11 @@ class SeriesRepository(
     private suspend fun afterProgressChange(seriesId: Long, change: Progress.Change) {
         seriesDao.touch(seriesId)
         val series = seriesDao.getSeries(seriesId) ?: return
+        val today = LocalDate.now().toEpochDay()
         val newStatus = Progress.autoStatus(
             current = series.status,
-            watched = episodeDao.countWatched(seriesId),
-            total = episodeDao.countEpisodes(seriesId),
+            watched = episodeDao.countWatchedAired(seriesId, today),
+            total = episodeDao.countAired(seriesId, today),
             change = change,
             isEnded = series.isEnded,
         )

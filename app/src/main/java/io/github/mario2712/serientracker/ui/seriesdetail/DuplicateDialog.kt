@@ -64,7 +64,10 @@ fun DuplicateRunDialog(
                 )
             }
         },
-        confirmButton = { TextButton(onClick = { onCreate(watcher, label.trim().ifEmpty { null }) }) { Text("Anlegen") } },
+        // "Wer schaut?" must be chosen.
+        confirmButton = {
+            TextButton(onClick = { onCreate(watcher, label.trim().ifEmpty { null }) }, enabled = watcher != null) { Text("Anlegen") }
+        },
         dismissButton = { TextButton(onClick = onDismiss) { Text("Abbrechen") } },
     )
 }

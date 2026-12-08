@@ -66,6 +66,8 @@ data class Stats(
     val extras: ExtraStats,
     /** Episodes watched at least twice. */
     val mostWatchedEpisodes: List<Bar> = emptyList(),
+    /** Streaks, distributions, "Wir", records, year in review. */
+    val more: MoreStats? = null,
 )
 
 /** All statistics, computed from the full data set. Pure function; unit-tested. */
@@ -233,6 +235,7 @@ object StatsCalculator {
             deviations = deviations.sortedBy { it.title.lowercase() },
             mostWatchedEpisodes = mostWatched(all, extraViews),
             extras = StatsExtrasCalculator.compute(all, extraViews),
+            more = MoreStatsCalculator.compute(all, extraViews, today),
         )
     }
 

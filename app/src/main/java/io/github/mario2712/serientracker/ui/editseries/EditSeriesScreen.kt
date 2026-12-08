@@ -122,17 +122,19 @@ fun EditSeriesScreen(
                     )
                 }
             }
+            if (form.status == null) RequiredHint("Bitte einen Status auswählen.")
 
             Text("Wer schaut?", style = MaterialTheme.typography.titleSmall)
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Watcher.entries.forEach { w ->
                     FilterChip(
                         selected = form.watcher == w,
-                        onClick = { viewModel.update { it.copy(watcher = if (it.watcher == w) null else w) } },
+                        onClick = { viewModel.update { it.copy(watcher = w) } },
                         label = { Text(w.label) },
                     )
                 }
             }
+            if (form.watcher == null) RequiredHint("Bitte auswählen, wer die Serie schaut.")
             Text(
                 "Gilt für alle Folgen ohne eigenes „Wer“. Steigt jemand aus, in der Folge (lange drücken) " +
                     "„Ab dieser Folge nur noch …“ wählen.",
@@ -263,4 +265,10 @@ private fun TmdbSection(viewModel: EditSeriesViewModel) {
             }
         }
     }
+}
+
+/** Red hint under a field that still has to be filled in. */
+@Composable
+private fun RequiredHint(text: String) {
+    Text(text, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
 }

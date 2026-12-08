@@ -167,7 +167,12 @@ class TmdbSyncRepository(
             }
             season.episodes.forEach { ep ->
                 existing[ep.number]?.let {
-                    episodeDao.setEpisodeInfo(it.id, ep.title, ep.airDate.toEpochDay(), ep.runtime)
+                    // Only write real changes: every write makes the open screens reload.
+                    val airDate = ep.airDate.toEpochDay()
+                    val changed = !it.isCustom && (
+                        it.title != ep.title || it.airDate != airDate || (ep.runtime != null && it.runtime != ep.runtime)
+                        )
+                    if (changed) episodeDao.setEpisodeInfo(it.id, ep.title, airDate, ep.runtime)
                 }
             }
         }
@@ -176,11 +181,19 @@ class TmdbSyncRepository(
         val watched = episodeDao.countWatched(seriesId)
         val total = episodeDao.countEpisodes(seriesId)
         val status = if (progress != null || total > countBefore) {
-            val auto = Progress.autoStatus(series.status, watched, total, Progress.Change.NEW_EPISODES, show.isEnded)
+            // The status only looks at aired episodes: an announced episode does not put a caught up show behind.
+            val today = java.time.LocalDate.now().toEpochDay()
+            val auto = Progress.autoStatus(
+                series.status,
+                episodeDao.countWatchedAired(seriesId, today),
+                episodeDao.countAired(seriesId, today),
+                Progress.Change.NEW_EPISODES,
+                show.isEnded,
+            )
             // First sync: if only specials are open (all regular episodes seen), the Excel verdict
-            // ("fertig"/"aufgeholt") stays; extra TMDB specials alone should not pause the series.
+            // ("fertig"/"aufgeholt") stays; extra TMDB specials alone should not change the series.
             val onlySpecialsOpen = episodeDao.nextUnwatched(seriesId) == null
-            if (progress != null && onlySpecialsOpen && auto == WatchStatus.PAUSED) series.status else auto
+            if (progress != null && onlySpecialsOpen && series.status == WatchStatus.COMPLETED) series.status else auto
         } else {
             series.status
         }

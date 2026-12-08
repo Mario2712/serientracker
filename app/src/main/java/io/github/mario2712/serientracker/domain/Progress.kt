@@ -10,6 +10,8 @@ object Progress {
      * Status the series should get after its episodes changed.
      *
      * @param isEnded TMDB says no more episodes will come (null = unknown).
+     * [watched] and [total] count only episodes that already aired: announced ones do not make
+     * a caught up show "behind".
      */
     fun autoStatus(
         current: WatchStatus,
@@ -32,9 +34,11 @@ object Progress {
                 if (current == WatchStatus.DROPPED || current == WatchStatus.WATCHING) current else WatchStatus.WATCHING
             Change.UNWATCHED ->
                 if (current == WatchStatus.COMPLETED || current == WatchStatus.CAUGHT_UP) WatchStatus.WATCHING else current
-            // Sync found episodes the user has not seen: not caught up any more, but not actively watching either.
+            // New episodes of a running show the user keeps up with: still "caught up" (the list shows
+            // "n neue Folgen"). A finished show that continues becomes caught up again. Never paused
+            // automatically; pausing is the user's decision.
             Change.NEW_EPISODES ->
-                if (current == WatchStatus.COMPLETED || current == WatchStatus.CAUGHT_UP) WatchStatus.PAUSED else current
+                if (current == WatchStatus.COMPLETED) WatchStatus.CAUGHT_UP else current
         }
     }
 

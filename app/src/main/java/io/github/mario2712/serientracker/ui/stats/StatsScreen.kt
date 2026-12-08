@@ -28,7 +28,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Tab
-import androidx.compose.material3.TabRow
+import androidx.compose.material3.ScrollableTabRow
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
@@ -99,9 +99,9 @@ class StatsViewModel(
     }
 }
 
-private val dayFormat = DateTimeFormatter.ofPattern("dd.MM.yyyy")
+internal val dayFormat = DateTimeFormatter.ofPattern("dd.MM.yyyy")
 
-private fun Double.fmt(decimals: Int = 0): String = "%,.${decimals}f".format(Locale.GERMANY, this)
+internal fun Double.fmt(decimals: Int = 0): String = "%,.${decimals}f".format(Locale.GERMANY, this)
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -143,13 +143,20 @@ fun StatsScreen(
 }
 
 /** Tabs of the statistics screen; each shows only a few sections. */
-private enum class StatsTab(val label: String) { OVERVIEW("Überblick"), TIME("Sehzeit"), RATINGS("Bewertung"), SERIES("Serien") }
+private enum class StatsTab(val label: String) {
+    OVERVIEW("Überblick"), TIME("Sehzeit"), RATINGS("Bewertung"), SERIES("Serien"), WIR("Wir"), RECORDS("Rekorde"),
+}
 
 @Composable
 private fun StatsContent(s: Stats, showExcel: Boolean, onOpenSeries: (Long) -> Unit) {
     var tab by rememberSaveable { mutableStateOf(StatsTab.OVERVIEW) }
+    var wrappedYear by rememberSaveable { mutableStateOf<Int?>(null) }
+    val more = s.more
+    if (more != null && wrappedYear != null) {
+        YearWrappedDialog(more.wrapped, wrappedYear!!, onYear = { wrappedYear = it }, onDismiss = { wrappedYear = null })
+    }
     Column {
-        TabRow(selectedTabIndex = tab.ordinal) {
+        ScrollableTabRow(selectedTabIndex = tab.ordinal, edgePadding = 0.dp) {
             StatsTab.entries.forEach { t ->
                 Tab(selected = tab == t, onClick = { tab = t }, text = { Text(t.label, maxLines = 1) })
             }
@@ -159,10 +166,25 @@ private fun StatsContent(s: Stats, showExcel: Boolean, onOpenSeries: (Long) -> U
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             when (tab) {
-                StatsTab.OVERVIEW -> overviewTab(s)
-                StatsTab.TIME -> timeTab(s, onOpenSeries)
-                StatsTab.RATINGS -> ratingsTab(s, onOpenSeries)
-                StatsTab.SERIES -> seriesTab(s, showExcel, onOpenSeries)
+                StatsTab.OVERVIEW -> {
+                    more?.wrapped?.firstOrNull()?.let { w -> item { WrappedTeaser(w) { wrappedYear = w.year } } }
+                    overviewTab(s)
+                }
+                StatsTab.TIME -> {
+                    more?.let { streakSection(it.time) }
+                    timeTab(s, onOpenSeries)
+                    more?.let { m -> item { WrappedYears(m.wrapped) { wrappedYear = it } } }
+                }
+                StatsTab.RATINGS -> {
+                    ratingsTab(s, onOpenSeries)
+                    more?.let { ratingMoreSections(it.ratings, onOpenSeries) }
+                }
+                StatsTab.SERIES -> {
+                    more?.let { seriesMoreSections(it.series, onOpenSeries) }
+                    seriesTab(s, showExcel, onOpenSeries)
+                }
+                StatsTab.WIR -> more?.let { wirTab(it.wir, onOpenSeries) }
+                StatsTab.RECORDS -> more?.let { recordsTab(it.records, onOpenSeries) }
             }
         }
     }
@@ -218,7 +240,7 @@ private fun LazyListScope.timeTab(s: Stats, onOpenSeries: (Long) -> Unit) {
         }
     }
     item { HeatmapSection(s.extras.heatmap) }
-    item { YearReviewSection(s.extras.years, onOpenSeries) }
+    if (s.more == null) item { YearReviewSection(s.extras.years, onOpenSeries) }
 }
 
 /** Own ratings and the comparison with TMDB. */
@@ -278,7 +300,7 @@ private fun LazyListScope.seriesTab(s: Stats, showExcel: Boolean, onOpenSeries: 
     }
 }
 
-private fun dayText(d: DayRecord) = "${d.date.format(dayFormat)} · ${d.episodes} Folgen"
+internal fun dayText(d: DayRecord) = "${d.date.format(dayFormat)} · ${d.episodes} Folgen"
 
 @Composable
 private fun YearReviewSection(years: List<YearReview>, onOpenSeries: (Long) -> Unit) {
@@ -397,7 +419,7 @@ private fun HeatmapSection(h: Heatmap) {
 }
 
 @Composable
-private fun Section(title: String, content: @Composable () -> Unit) {
+internal fun Section(title: String, content: @Composable () -> Unit) {
     Card(Modifier.fillMaxWidth()) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Text(title, style = MaterialTheme.typography.titleMedium)
@@ -407,7 +429,7 @@ private fun Section(title: String, content: @Composable () -> Unit) {
 }
 
 @Composable
-private fun KeyValue(key: String, value: String) {
+internal fun KeyValue(key: String, value: String) {
     Row {
         Text(key, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
         Text(value, style = MaterialTheme.typography.bodyMedium)
@@ -415,12 +437,12 @@ private fun KeyValue(key: String, value: String) {
 }
 
 @Composable
-private fun Hint(text: String) {
+internal fun Hint(text: String) {
     Text(text, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
 }
 
 @Composable
-private fun Bars(bars: List<Bar>, unit: String, onClick: ((Long) -> Unit)? = null) {
+internal fun Bars(bars: List<Bar>, unit: String, onClick: ((Long) -> Unit)? = null) {
     if (bars.isEmpty()) {
         Hint("Noch keine Daten.")
         return
@@ -435,7 +457,7 @@ private fun Bars(bars: List<Bar>, unit: String, onClick: ((Long) -> Unit)? = nul
         ) {
             Row {
                 Text(bar.label, style = MaterialTheme.typography.bodySmall, modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
-                val value = if (unit == "h") bar.value.fmt(1) else bar.value.fmt()
+                val value = if (unit == "h" || unit == "★" || unit == "Diff.") bar.value.fmt(1) else bar.value.fmt()
                 Text(listOf(value, unit).filter { it.isNotEmpty() }.joinToString(" "), style = MaterialTheme.typography.bodySmall)
             }
             Box(

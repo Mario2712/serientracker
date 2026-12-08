@@ -18,7 +18,9 @@ import kotlin.coroutines.cancellation.CancellationException
 
 data class EditSeriesForm(
     val title: String = "",
-    val status: WatchStatus = WatchStatus.PLAN_TO_WATCH,
+    /** Must be chosen: a new series starts without preselection. */
+    val status: WatchStatus? = null,
+    /** Must be chosen as well. */
     val watcher: Watcher? = null,
     val genre: String = "",
     val originalTitle: String = "",
@@ -31,7 +33,7 @@ data class EditSeriesForm(
     /** New series: TMDB show to take the seasons and episodes from. */
     val tmdbPick: TmdbSearchResult? = null,
 ) {
-    val isValid: Boolean get() = title.isNotBlank()
+    val isValid: Boolean get() = title.isNotBlank() && status != null && watcher != null
 }
 
 class EditSeriesViewModel(
@@ -150,7 +152,7 @@ class EditSeriesViewModel(
         if (source == null) return doSave(onSaved)
         viewModelScope.launch {
             isSaving = true
-            val id = repository.duplicateSeries(source.id, f.watcher, f.label, f.status)
+            val id = repository.duplicateSeries(source.id, f.watcher, f.label, f.status ?: WatchStatus.PLAN_TO_WATCH)
             isSaving = false
             onSaved(id)
         }
@@ -162,7 +164,7 @@ class EditSeriesViewModel(
         val entity = base.copy(
             title = f.title.trim(),
             label = f.label.trim().ifEmpty { null },
-            status = f.status,
+            status = f.status ?: base.status,
             watcher = f.watcher,
             genre = f.genre.trim().ifEmpty { null },
             originalTitle = f.originalTitle.trim().ifEmpty { null },
