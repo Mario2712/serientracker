@@ -26,6 +26,10 @@ object SeriesListLogic {
     fun matchesGenre(item: SeriesOverview, genre: String?): Boolean =
         genre == null || StatsCalculator.genres(item.series.genre).any { it.equals(genre, ignoreCase = true) }
 
+    /** Caught up, but new episodes have aired since: "n neue Folgen". */
+    fun hasNewEpisodes(item: SeriesOverview): Boolean =
+        item.series.status == io.github.mario2712.serientracker.domain.WatchStatus.CAUGHT_UP && item.unwatchedAired > 0
+
     /** Own series rating, else the average of the rated episodes. */
     fun rating(item: SeriesOverview): Double? = item.series.rating?.toDouble() ?: item.avgEpisodeRating
 

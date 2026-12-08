@@ -1,5 +1,6 @@
 package io.github.mario2712.serientracker.ui.seriesdetail
 
+import io.github.mario2712.serientracker.domain.WatchStatus
 import io.github.mario2712.serientracker.domain.WatcherProgress
 import io.github.mario2712.serientracker.data.local.EpisodeViewEntity
 import androidx.compose.foundation.clickable
@@ -90,8 +91,6 @@ fun SeriesDetailScreen(
     val catchUp by viewModel.catchUpMode.collectAsStateWithLifecycle()
     val title = (state as? SeriesDetailUiState.Loaded)?.data?.series?.displayTitle.orEmpty()
     var newRun by rememberSaveable { mutableStateOf(false) }
-    val rewatchCounts by viewModel.rewatchCounts.collectAsStateWithLifecycle()
-    val seriesViews by viewModel.seriesViews.collectAsStateWithLifecycle()
 
     Scaffold(
         topBar = {
@@ -140,7 +139,7 @@ fun SeriesDetailScreen(
                 SeriesDetailUiState.NotFound ->
                     Text("Serie nicht gefunden.", Modifier.align(Alignment.Center))
                 is SeriesDetailUiState.Loaded -> DetailContent(
-                    data = s.data,
+                    state = s,
                     message = viewModel.message,
                     showExcel = showExcel,
                     catchUp = catchUp,
@@ -152,9 +151,7 @@ fun SeriesDetailScreen(
                     onCountAndWatch = viewModel::countAndWatch,
                     onEpisodeDetails = { selectedEpisodeId = it },
                     onAddSpecial = { addSpecial = true },
-                    rewatchCounts = rewatchCounts,
                     onWatchSeasonAgain = viewModel::watchSeasonAgain,
-                    seriesViews = seriesViews,
                 )
             }
         }
@@ -199,7 +196,8 @@ fun SeriesDetailScreen(
             } else {
                 null
             },
-            views = viewModel.views(episode.id).collectAsStateWithLifecycle(emptyList()).value,
+            // One flow per episode, not a new one on every recomposition.
+            views = remember(episode.id) { viewModel.views(episode.id) }.collectAsStateWithLifecycle(emptyList()).value,
             onDismiss = { selectedEpisodeId = null },
             onToggle = { viewModel.toggleEpisode(episode.id, it) },
             onWatchAgain = { viewModel.watchAgain(episode.id) },
@@ -235,7 +233,7 @@ fun SeriesDetailScreen(
 
 @Composable
 private fun DetailContent(
-    data: SeriesWithSeasons,
+    state: SeriesDetailUiState.Loaded,
     message: String?,
     showExcel: Boolean,
     catchUp: Boolean,
@@ -247,17 +245,14 @@ private fun DetailContent(
     onCountAndWatch: (Long, Int) -> Unit,
     onEpisodeDetails: (Long) -> Unit,
     onAddSpecial: () -> Unit,
-    rewatchCounts: Map<Long, Int> = emptyMap(),
     onWatchSeasonAgain: (Long) -> Unit = {},
-    seriesViews: List<EpisodeViewEntity> = emptyList(),
 ) {
-    val viewsByEpisode = remember(seriesViews) { seriesViews.groupBy { it.episodeId } }
-    val personProgress = remember(data, seriesViews) { WatcherProgress.personProgress(data, seriesViews) }
+    val data = state.data
+    val personProgress = state.personProgress
+    val watched = state.watched
+    val next = state.next
     // Hidden episodes do not count anywhere.
-    val all = data.seasons.flatMap { s -> s.episodes.filter { it.counts }.map { s.season.number to it } }
-    val watched = all.count { it.second.isWatched }
     // "Next" follows the regular episodes; specials are ticked by hand.
-    val next = all.firstOrNull { it.second.kind == EpisodeKind.REGULAR && !it.second.isWatched }
 
     LazyColumn(
         contentPadding = PaddingValues(16.dp),
@@ -268,7 +263,7 @@ private fun DetailContent(
         }
         item {
             Column {
-                Header(data = data, watched = watched, total = all.size, message = message, showExcel = showExcel)
+                Header(data = data, watched = watched, total = state.total, message = message, showExcel = showExcel, rated = state.rated)
                 // Where each person stands, when they differ (someone dropped out or watched alone).
                 personProgress?.let { pp ->
                     Text(
@@ -287,6 +282,16 @@ private fun DetailContent(
         }
         data.importProgress?.let { ip ->
             item { ExcelCard(ip, onMatch, showExcel) }
+        }
+        // Caught up with a running series and a new episode is out: a hint instead of "paused".
+        if (data.series.status == WatchStatus.CAUGHT_UP && state.unwatchedAired > 0) {
+            item {
+                Text(
+                    if (state.unwatchedAired == 1) "1 neue Folge seit dem Aufholen" else "${state.unwatchedAired} neue Folgen seit dem Aufholen",
+                    style = MaterialTheme.typography.titleSmall,
+                    color = MaterialTheme.colorScheme.primary,
+                )
+            }
         }
         if (next != null) {
             item {
@@ -320,9 +325,9 @@ private fun DetailContent(
                 },
                 onToggleSeason = onToggleSeason,
                 onEpisodeDetails = onEpisodeDetails,
-                rewatchCounts = rewatchCounts,
+                rewatchCounts = state.rewatchCounts,
                 onWatchSeasonAgain = { onWatchSeasonAgain(season.season.id) },
-                badge = { ep -> WatcherProgress.badge(ep, viewsByEpisode[ep.id].orEmpty(), data.series.watcher) },
+                badges = state.badges,
             )
         }
         if (data.importProgress == null && data.seasons.isNotEmpty()) {
@@ -334,7 +339,7 @@ private fun DetailContent(
                 }
             }
         }
-        if (all.isNotEmpty()) {
+        if (state.total > 0) {
             item {
                 Text(
                     "Tippen = abhaken · lange drücken = Details, Bewertung, als Special zählen oder ausblenden",
@@ -347,9 +352,15 @@ private fun DetailContent(
 }
 
 @Composable
-private fun Header(data: SeriesWithSeasons, watched: Int, total: Int, message: String?, showExcel: Boolean) {
+private fun Header(
+    data: SeriesWithSeasons,
+    watched: Int,
+    total: Int,
+    message: String?,
+    showExcel: Boolean,
+    rated: Pair<Double, Int>? = null,
+) {
     val series = data.series
-    val rated = data.seasons.flatMap { it.episodes }.filter { it.counts }.mapNotNull { it.rating }
     Column {
         // Full title, wrapping; the top bar shows it in one line only.
         Text(series.title, style = MaterialTheme.typography.headlineSmall)
@@ -369,7 +380,7 @@ private fun Header(data: SeriesWithSeasons, watched: Int, total: Int, message: S
                 StatusChip(series.status)
                 val ratingText = when {
                     series.rating != null -> "★ ${series.rating}/10"
-                    rated.isNotEmpty() -> "Ø %.1f aus %d bewerteten Folgen".format(rated.average(), rated.size)
+                    rated != null -> "Ø %.1f aus %d bewerteten Folgen".format(rated.first, rated.second)
                     else -> null
                 }
                 val facts = listOfNotNull(
@@ -515,7 +526,7 @@ private fun SeasonCard(
     onEpisodeDetails: (Long) -> Unit,
     rewatchCounts: Map<Long, Int> = emptyMap(),
     onWatchSeasonAgain: () -> Unit = {},
-    badge: (EpisodeEntity) -> String? = { null },
+    badges: Map<Long, String> = emptyMap(),
 ) {
     var expanded by rememberSaveable(season.season.id) { mutableStateOf(initiallyExpanded) }
     val counting = season.episodes.filter { it.counts }
@@ -560,7 +571,7 @@ private fun SeasonCard(
                         onClick = { onTapEpisode(ep) },
                         onLongClick = { onEpisodeDetails(ep.id) },
                         viewings = 1 + (rewatchCounts[ep.id] ?: 0),
-                        badge = badge(ep),
+                        badge = badges[ep.id],
                     )
                 }
                 if (allWatched) {
@@ -580,7 +591,7 @@ private fun SeasonCard(
                         onClick = { onTapEpisode(ep) },
                         onLongClick = { onEpisodeDetails(ep.id) },
                         viewings = 1 + (rewatchCounts[ep.id] ?: 0),
-                        badge = badge(ep),
+                        badge = badges[ep.id],
                     )
                 }
             }

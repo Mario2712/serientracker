@@ -7,7 +7,13 @@ import io.github.mario2712.serientracker.data.repository.SeriesRepository
 import io.github.mario2712.serientracker.data.settings.SettingsRepository
 import io.github.mario2712.serientracker.domain.WatchStatus
 import io.github.mario2712.serientracker.domain.WatcherFilter
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.debounce
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
@@ -25,21 +31,29 @@ data class SeriesListUiState(
     val genres: List<String> = emptyList(),
     val unsyncedCount: Int = 0,
     val counts: Map<WatchStatus, Int> = emptyMap(),
+    /** Filter "Neue Folgen": caught up series with new aired episodes. */
+    val newEpisodesOnly: Boolean = false,
+    val newEpisodesCount: Int = 0,
     val isLoading: Boolean = true,
 )
 
 private data class ListFilters(
     val status: WatchStatus? = WatchStatus.WATCHING,
     val watcher: WatcherFilter? = null,
-    val query: String = "",
+    val newEpisodesOnly: Boolean = false,
 )
 
+@OptIn(FlowPreview::class)
 class SeriesListViewModel(
     private val repository: SeriesRepository,
     private val settings: SettingsRepository,
 ) : ViewModel() {
 
     private val filters = MutableStateFlow(ListFilters())
+
+    /** Search text: shown immediately in the text field, the list follows slightly debounced. */
+    private val queryText = MutableStateFlow("")
+    val query: StateFlow<String> = queryText
 
     /** Catch-up mode: ticks count as "watched earlier" (banner + menu entry). */
     val catchUpMode: StateFlow<Boolean> = settings.catchUpMode
@@ -53,39 +67,50 @@ class SeriesListViewModel(
         combine(
             repository.observeOverview(),
             filters,
-            repository.observeUnsyncedCount(),
-            settings.listPreferences,
-        ) { all, f, unsynced, (sortName, genre) ->
+            queryText.debounce(150).map { it.trim() }.distinctUntilChanged(),
+            repository.observeUnsyncedCount().distinctUntilChanged(),
+            settings.listPreferences.distinctUntilChanged(),
+        ) { all, f, q, unsynced, (sortName, genre) ->
             val sort = SeriesSort.from(sortName)
             // Status counts follow the other filters and the search, so the chips match the list.
-            val visible = all
-                .filter { f.watcher == null || f.watcher.accepts(it.series.watcher) }
-                .filter { SeriesListLogic.matchesGenre(it, genre) }
-                .filter {
-                    f.query.isBlank() ||
-                        it.series.title.contains(f.query.trim(), ignoreCase = true) ||
-                        it.series.label?.contains(f.query.trim(), ignoreCase = true) == true ||
-                        it.series.originalTitle?.contains(f.query.trim(), ignoreCase = true) == true
-                }
+            val visible = all.filter {
+                (f.watcher == null || f.watcher.accepts(it.series.watcher)) &&
+                    SeriesListLogic.matchesGenre(it, genre) &&
+                    (
+                        q.isEmpty() ||
+                            it.series.title.contains(q, ignoreCase = true) ||
+                            it.series.label?.contains(q, ignoreCase = true) == true ||
+                            it.series.originalTitle?.contains(q, ignoreCase = true) == true
+                        )
+            }
+            val shown = if (f.newEpisodesOnly) visible.filter(SeriesListLogic::hasNewEpisodes)
+            else visible.filter { f.status == null || it.series.status == f.status }
             SeriesListUiState(
-                items = SeriesListLogic.sort(visible.filter { f.status == null || it.series.status == f.status }, sort),
-                filter = f.status,
+                items = SeriesListLogic.sort(shown, sort),
+                filter = if (f.newEpisodesOnly) null else f.status,
                 watcherFilter = f.watcher,
-                query = f.query,
+                query = q,
                 sort = sort,
                 genre = genre,
                 genres = SeriesListLogic.genres(all),
                 unsyncedCount = unsynced,
                 counts = visible.groupingBy { it.series.status }.eachCount(),
+                newEpisodesOnly = f.newEpisodesOnly,
+                newEpisodesCount = visible.count(SeriesListLogic::hasNewEpisodes),
                 isLoading = false,
             )
-        }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), SeriesListUiState())
+        }.flowOn(Dispatchers.Default)
+            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), SeriesListUiState())
 
-    fun setFilter(status: WatchStatus?) = filters.update { it.copy(status = status) }
+    fun setFilter(status: WatchStatus?) = filters.update { it.copy(status = status, newEpisodesOnly = false) }
+
+    fun setNewEpisodesFilter() = filters.update { it.copy(newEpisodesOnly = true) }
 
     fun setWatcherFilter(value: WatcherFilter?) = filters.update { it.copy(watcher = value) }
 
-    fun setQuery(text: String) = filters.update { it.copy(query = text) }
+    fun setQuery(text: String) {
+        queryText.value = text
+    }
 
     fun setSort(sort: SeriesSort) {
         viewModelScope.launch { settings.setListSort(sort.name) }

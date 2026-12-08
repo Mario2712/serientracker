@@ -234,4 +234,6 @@ data class SeriesOverview(
     val needsSync: Boolean,
     /** Average of the rated (counting) episodes, null if none is rated. */
     val avgEpisodeRating: Double? = null,
+    /** Unwatched counting episodes that already aired (or have no date): "n neue Folgen" when caught up. */
+    val unwatchedAired: Int = 0,
 )

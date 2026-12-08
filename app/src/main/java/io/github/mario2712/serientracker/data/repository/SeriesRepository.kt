@@ -72,7 +72,7 @@ class SeriesRepository(
 
     // --- Reading ----------------------------------------------------------------------------
 
-    fun observeOverview(): Flow<List<SeriesOverview>> = seriesDao.observeOverview()
+    fun observeOverview(): Flow<List<SeriesOverview>> = seriesDao.observeOverview(LocalDate.now().toEpochDay())
 
     fun observeUnsyncedCount(): Flow<Int> = seriesDao.observeUnsyncedCount()
 

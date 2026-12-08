@@ -167,7 +167,12 @@ class TmdbSyncRepository(
             }
             season.episodes.forEach { ep ->
                 existing[ep.number]?.let {
-                    episodeDao.setEpisodeInfo(it.id, ep.title, ep.airDate.toEpochDay(), ep.runtime)
+                    // Only write real changes: every write makes the open screens reload.
+                    val airDate = ep.airDate.toEpochDay()
+                    val changed = !it.isCustom && (
+                        it.title != ep.title || it.airDate != airDate || (ep.runtime != null && it.runtime != ep.runtime)
+                        )
+                    if (changed) episodeDao.setEpisodeInfo(it.id, ep.title, airDate, ep.runtime)
                 }
             }
         }

@@ -43,11 +43,23 @@ class SettingsRepository(private val context: Context) {
     suspend fun setShowExcelComparisons(show: Boolean) = set(showExcel, show)
 
     private val catchUp = booleanPreferencesKey("catch_up_mode")
+    private val excelBackfill = booleanPreferencesKey("excel_backfill_done")
+    private val pausedReview = booleanPreferencesKey("paused_review_done")
 
     /** While on, ticking counts as "watched earlier" (no real date, not in the daily statistics). */
     val catchUpMode: Flow<Boolean> = context.dataStore.data.map { it[catchUp] ?: false }
 
     suspend fun setCatchUpMode(on: Boolean) = set(catchUp, on)
+
+    /** The Excel counts were filled in once; no need to read the seed on every start. */
+    val excelBackfillDone: Flow<Boolean> = context.dataStore.data.map { it[excelBackfill] ?: false }
+
+    suspend fun setExcelBackfillDone() = set(excelBackfill, true)
+
+    /** The one-time question about series paused only by new episodes (1.4.0) was answered. */
+    val pausedReviewDone: Flow<Boolean> = context.dataStore.data.map { it[pausedReview] ?: false }
+
+    suspend fun setPausedReviewDone() = set(pausedReview, true)
 
     val tmdbApiKey: Flow<String?> = context.dataStore.data.map { it[tmdbKey] }
 

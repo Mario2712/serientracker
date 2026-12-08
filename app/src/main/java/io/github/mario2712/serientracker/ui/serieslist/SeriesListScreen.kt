@@ -75,6 +75,7 @@ fun SeriesListScreen(
     viewModel: SeriesListViewModel = viewModel(factory = AppViewModelProvider.Factory),
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
+    val query by viewModel.query.collectAsStateWithLifecycle()
     val catchUp by viewModel.catchUpMode.collectAsStateWithLifecycle()
 
     Scaffold(
@@ -129,12 +130,12 @@ fun SeriesListScreen(
     ) { padding ->
         Column(Modifier.padding(padding).fillMaxSize()) {
             OutlinedTextField(
-                value = state.query,
+                value = query,
                 onValueChange = viewModel::setQuery,
                 placeholder = { Text("Suchen") },
                 leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null) },
                 trailingIcon = {
-                    if (state.query.isNotEmpty()) {
+                    if (query.isNotEmpty()) {
                         IconButton(onClick = { viewModel.setQuery("") }) {
                             Icon(Icons.Filled.Clear, contentDescription = "Suche leeren")
                         }
@@ -153,6 +154,9 @@ fun SeriesListScreen(
                 selected = state.filter,
                 counts = state.counts,
                 onSelect = viewModel::setFilter,
+                newEpisodesOnly = state.newEpisodesOnly,
+                newEpisodesCount = state.newEpisodesCount,
+                onNewEpisodes = viewModel::setNewEpisodesFilter,
             )
             Spacer(Modifier.height(4.dp))
             WatcherFilterRow(selected = state.watcherFilter, onSelect = viewModel::setWatcherFilter)
@@ -164,7 +168,7 @@ fun SeriesListScreen(
                 onGenre = viewModel::setGenre,
             )
             if (!state.isLoading && state.items.isEmpty()) {
-                EmptyState(hasFilter = state.filter != null || state.query.isNotBlank() || state.genre != null)
+                EmptyState(hasFilter = state.filter != null || state.newEpisodesOnly || query.isNotBlank() || state.genre != null)
             } else {
                 LazyColumn(
                     contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 88.dp),
@@ -188,6 +192,9 @@ private fun StatusFilterRow(
     selected: WatchStatus?,
     counts: Map<WatchStatus, Int>,
     onSelect: (WatchStatus?) -> Unit,
+    newEpisodesOnly: Boolean = false,
+    newEpisodesCount: Int = 0,
+    onNewEpisodes: () -> Unit = {},
 ) {
     LazyRow(
         contentPadding = PaddingValues(horizontal = 16.dp),
@@ -195,14 +202,23 @@ private fun StatusFilterRow(
     ) {
         item {
             FilterChip(
-                selected = selected == null,
+                selected = selected == null && !newEpisodesOnly,
                 onClick = { onSelect(null) },
                 label = { Text("Alle (${counts.values.sum()})") },
             )
         }
+        if (newEpisodesCount > 0 || newEpisodesOnly) {
+            item {
+                FilterChip(
+                    selected = newEpisodesOnly,
+                    onClick = onNewEpisodes,
+                    label = { Text("Neue Folgen ($newEpisodesCount)") },
+                )
+            }
+        }
         items(WatchStatus.entries) { status ->
             FilterChip(
-                selected = selected == status,
+                selected = selected == status && !newEpisodesOnly,
                 onClick = { onSelect(status) },
                 label = { Text("${status.label} (${counts[status] ?: 0})") },
             )
@@ -351,6 +367,8 @@ private fun SeriesRow(item: SeriesOverview, onClick: () -> Unit, onWatchNext: ()
 private fun progressText(item: SeriesOverview): String {
     val base = if (item.totalEpisodes > 0) "${item.watchedEpisodes}/${item.totalEpisodes} Folgen" else "keine Folgen"
     return when {
+        SeriesListLogic.hasNewEpisodes(item) ->
+            "$base · " + if (item.unwatchedAired == 1) "1 neue Folge" else "${item.unwatchedAired} neue Folgen"
         item.nextSeason != null && item.nextEpisode != null ->
             "$base · als Nächstes ${Progress.episodeCode(item.nextSeason, item.nextEpisode)}"
         item.needsSync && item.excelSeason != null && item.excelEpisode != null ->
