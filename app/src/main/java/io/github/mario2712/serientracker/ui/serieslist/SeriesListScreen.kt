@@ -76,6 +76,14 @@ fun SeriesListScreen(
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val query by viewModel.query.collectAsStateWithLifecycle()
+    viewModel.pausedCandidates?.let { candidates ->
+        PausedReviewDialog(
+            candidates = candidates,
+            onConfirm = { viewModel.answerPausedReview(it) },
+            onDismiss = { viewModel.answerPausedReview(null) },
+            onLater = viewModel::postponePausedReview,
+        )
+    }
     val catchUp by viewModel.catchUpMode.collectAsStateWithLifecycle()
 
     Scaffold(

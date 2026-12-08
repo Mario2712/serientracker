@@ -7,6 +7,11 @@ import io.github.mario2712.serientracker.data.repository.SeriesRepository
 import io.github.mario2712.serientracker.data.settings.SettingsRepository
 import io.github.mario2712.serientracker.domain.WatchStatus
 import io.github.mario2712.serientracker.domain.WatcherFilter
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import io.github.mario2712.serientracker.data.local.SeriesEntity
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -58,6 +63,31 @@ class SeriesListViewModel(
     /** Catch-up mode: ticks count as "watched earlier" (banner + menu entry). */
     val catchUpMode: StateFlow<Boolean> = settings.catchUpMode
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), false)
+
+    /** One-time question after the update: series paused only by new episodes (null = nothing to ask). */
+    var pausedCandidates by mutableStateOf<List<SeriesEntity>?>(null)
+        private set
+
+    init {
+        viewModelScope.launch {
+            if (settings.pausedReviewDone.first()) return@launch
+            val found = repository.autoPausedCandidates()
+            if (found.isEmpty()) settings.setPausedReviewDone() else pausedCandidates = found
+        }
+    }
+
+    /** [ids] null = leave all paused. */
+    fun answerPausedReview(ids: List<Long>?) {
+        pausedCandidates = null
+        viewModelScope.launch {
+            if (!ids.isNullOrEmpty()) repository.markCaughtUp(ids)
+            settings.setPausedReviewDone()
+        }
+    }
+
+    fun postponePausedReview() {
+        pausedCandidates = null
+    }
 
     fun setCatchUpMode(on: Boolean) {
         viewModelScope.launch { settings.setCatchUpMode(on) }

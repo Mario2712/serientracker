@@ -40,9 +40,10 @@ class ProgressTest {
     }
 
     @Test
-    fun `new episodes pause a caught up or completed show`() {
-        assertEquals(PAUSED, Progress.autoStatus(CAUGHT_UP, 10, 12, Change.NEW_EPISODES))
-        assertEquals(PAUSED, Progress.autoStatus(COMPLETED, 10, 12, Change.NEW_EPISODES))
+    fun `new episodes keep a caught up show caught up, never pause`() {
+        assertEquals(CAUGHT_UP, Progress.autoStatus(CAUGHT_UP, 10, 12, Change.NEW_EPISODES))
+        assertEquals(CAUGHT_UP, Progress.autoStatus(COMPLETED, 10, 12, Change.NEW_EPISODES))
+        assertEquals(PAUSED, Progress.autoStatus(PAUSED, 10, 12, Change.NEW_EPISODES))
         assertEquals(PLAN_TO_WATCH, Progress.autoStatus(PLAN_TO_WATCH, 0, 12, Change.NEW_EPISODES))
         assertEquals(WATCHING, Progress.autoStatus(WATCHING, 3, 12, Change.NEW_EPISODES))
     }
