@@ -3,6 +3,12 @@
 Neue Version: `version.txt` anheben und hier einen Abschnitt `## x.y.z` ergänzen.
 Nach dem Merge auf `main` erstellt CI daraus automatisch das Release `vx.y.z` mit APK.
 
+## 1.4.2
+
+- **Neues Logo:** ein Sofa für zwei mit Play-Symbol. Es funktioniert auch als einfarbiges Android-Design-Symbol.
+- **Debug sieht anders aus:** „Serientracker Debug“ hat ein oranges Logo mit dunklem Streifen und orange Farben in
+  der App. „Serientracker“ (Release) bleibt indigo bzw. nimmt die Farben vom Hintergrundbild.
+
 ## 1.4.1
 
 - **Release-Version neben der Debug-Version:** Jedes Release enthält jetzt zwei APKs, die gleichzeitig installiert
