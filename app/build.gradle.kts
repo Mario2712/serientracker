@@ -35,10 +35,15 @@ android {
     }
 
     buildTypes {
+        // Debug keeps the original package (and the existing data); its name is "Serientracker Debug"
+        // (src/debug/res). Release is a separate app beside it: own package, starts empty.
         debug {
             signingConfig = signingConfigs.getByName("debug")
+            buildConfigField("boolean", "IMPORT_SEED", "true")
         }
         release {
+            applicationIdSuffix = ".release"
+            buildConfigField("boolean", "IMPORT_SEED", "false")
             isMinifyEnabled = true
             isShrinkResources = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")

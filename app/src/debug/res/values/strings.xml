@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Debug build: shown beside the release app "Serientracker". -->
+    <string name="app_name">Serientracker Debug</string>
+</resources>
