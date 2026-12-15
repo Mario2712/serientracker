@@ -31,11 +31,14 @@ class SerienTrackerApp : Application() {
         container = AppContainer(this)
         Notifications.createChannels(this)
         container.appScope.launch {
-            runCatching { container.seedImporter.importIfNeeded() }
-                .onFailure { Log.e("SerienTracker", "Excel-Startdaten konnten nicht geladen werden", it) }
+            // Only the debug app starts with the Excel list; the release app starts empty (data comes via backup).
+            if (BuildConfig.IMPORT_SEED) {
+                runCatching { container.seedImporter.importIfNeeded() }
+                    .onFailure { Log.e("SerienTracker", "Excel-Startdaten konnten nicht geladen werden", it) }
+            }
             // Only once: afterwards new series have no Excel counts anyway, and parsing the seed costs time at start.
             runCatching {
-                if (!container.settings.excelBackfillDone.first()) {
+                if (BuildConfig.IMPORT_SEED && !container.settings.excelBackfillDone.first()) {
                     container.seedImporter.backfillExcelCounts()
                     container.settings.setExcelBackfillDone()
                 }

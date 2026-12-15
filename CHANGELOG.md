@@ -3,6 +3,15 @@
 Neue Version: `version.txt` anheben und hier einen Abschnitt `## x.y.z` ergänzen.
 Nach dem Merge auf `main` erstellt CI daraus automatisch das Release `vx.y.z` mit APK.
 
+## 1.4.1
+
+- **Release-Version neben der Debug-Version:** Jedes Release enthält jetzt zwei APKs, die gleichzeitig installiert
+  sein können.
+  - `serientracker-….apk` → App **„Serientracker“**: optimierte Release-Version, deutlich flüssiger. Eigene App,
+    startet komplett leer (ohne Excel-Import); Daten kommen per Backup-Import aus der Debug-Version.
+  - `serientracker-debug-….apk` → App **„Serientracker Debug“**: die bisherige App mit allen Daten (Update wie gewohnt).
+- Einstellungen (z. B. TMDB-Schlüssel, Benachrichtigungen, Backup-Ordner) gehören jeder App einzeln.
+
 ## 1.4.0
 
 - **Flüssiger:** Die Serienliste lädt mit einer deutlich leichteren Abfrage. Serien-Detail und Liste rechnen nicht
