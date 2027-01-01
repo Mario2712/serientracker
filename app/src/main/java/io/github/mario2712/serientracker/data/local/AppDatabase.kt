@@ -13,7 +13,9 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         EpisodeViewEntity::class,
     ],
     version = 8,
-    exportSchema = true,
+    // No schema export: debug and release are built in one CI run, and both Room runs wrote the same
+    // schema file at once ("Empty schema file"). The schemas were never committed or used anyway.
+    exportSchema = false,
 )
 abstract class AppDatabase : RoomDatabase() {
     abstract fun seriesDao(): SeriesDao

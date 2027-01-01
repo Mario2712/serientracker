@@ -8,6 +8,7 @@ Nach dem Merge auf `main` erstellt CI daraus automatisch das Release `vx.y.z` mi
 - **Sichtung: Datum und Uhrzeit korrigieren.** Im Folgen-Detail heißt der Knopf neben einer Sichtung jetzt „Ändern“:
   erst den Tag wählen, dann mit „Weiter“ die Uhrzeit (24 h). „Zurück“ führt wieder zum Datum.
   Auch „Mit Datum und Uhrzeit abhaken“ fragt beides ab.
+- Build-Fix: Debug- und Release-Build stören sich in der CI nicht mehr gegenseitig (Room-Schema-Export abgeschaltet).
 
 ## 1.4.2
 
