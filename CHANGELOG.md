@@ -3,6 +3,12 @@
 Neue Version: `version.txt` anheben und hier einen Abschnitt `## x.y.z` ergänzen.
 Nach dem Merge auf `main` erstellt CI daraus automatisch das Release `vx.y.z` mit APK.
 
+## 1.4.3
+
+- **Sichtung: Datum und Uhrzeit korrigieren.** Im Folgen-Detail heißt der Knopf neben einer Sichtung jetzt „Ändern“:
+  erst den Tag wählen, dann mit „Weiter“ die Uhrzeit (24 h). „Zurück“ führt wieder zum Datum.
+  Auch „Mit Datum und Uhrzeit abhaken“ fragt beides ab.
+
 ## 1.4.2
 
 - **Neues Logo:** ein Sofa für zwei mit Play-Symbol. Es funktioniert auch als einfarbiges Android-Design-Symbol.

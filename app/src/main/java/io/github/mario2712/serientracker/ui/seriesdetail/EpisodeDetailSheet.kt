@@ -33,8 +33,10 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.TimePicker
 import androidx.compose.material3.rememberDatePickerState
 import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.material3.rememberTimePickerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -228,6 +230,10 @@ fun EpisodeDetailSheet(
 ) {
     // The viewing whose date is being changed (or a new first viewing "with date").
     var editing by remember { mutableStateOf<Viewing?>(null) }
+    // Editing a viewing has two steps: the day, then the time of day.
+    var pendingDay by remember { mutableStateOf<LocalDate?>(null) }
+    var choosingTime by remember { mutableStateOf(false) }
+    val closeEditing = { editing = null; pendingDay = null; choosingTime = false }
     // The viewing whose "Wer" is being changed.
     var choosingWatcher by remember { mutableStateOf<Viewing?>(null) }
     var askOnlyFrom by remember { mutableStateOf(false) }
@@ -292,7 +298,7 @@ fun EpisodeDetailSheet(
             if (viewings.isEmpty()) {
                 Text("noch nicht gesehen", style = MaterialTheme.typography.bodyMedium)
                 OutlinedButton(onClick = { editing = Viewing(null, null, ZoneId.systemDefault().id, false, null) }) {
-                    Text("Mit Datum abhaken")
+                    Text("Mit Datum und Uhrzeit abhaken")
                 }
             }
             viewings.forEachIndexed { index, v ->
@@ -313,7 +319,7 @@ fun EpisodeDetailSheet(
                             modifier = Modifier.clip(MaterialTheme.shapes.small).clickable { choosingWatcher = v }.padding(vertical = 4.dp),
                         )
                     }
-                    TextButton(onClick = { editing = v }) { Text("Datum") }
+                    TextButton(onClick = { editing = v }) { Text("Ändern") }
                     if (viewings.size > 1) {
                         TextButton(onClick = { onDeleteViewing(v.viewId) }) { Text("Löschen") }
                     }
@@ -385,31 +391,51 @@ fun EpisodeDetailSheet(
     }
 
     editing?.let { v ->
-        // Dates are shown and changed in the zone where the viewing was ticked.
+        // Date and time are shown and changed in the zone where the viewing was ticked.
         val zone = zoneOf(v.zone)
-        val initial = (v.at ?: System.currentTimeMillis()).let {
+        val day = pendingDay
+        if (!choosingTime || day == null) {
+            // Step 1: the day; coming back from the time step, it starts at the day chosen there.
             // DatePicker works with UTC midnight of the chosen day.
-            Instant.ofEpochMilli(it).atZone(zone).toLocalDate().atStartOfDay(ZoneOffset.UTC).toInstant().toEpochMilli()
-        }
-        val state = rememberDatePickerState(initialSelectedDateMillis = initial)
-        DatePickerDialog(
-            onDismissRequest = { editing = null },
-            confirmButton = {
-                TextButton(onClick = {
-                    editing = null
-                    state.selectedDateMillis?.let { utcMidnight ->
-                        val day = Instant.ofEpochMilli(utcMidnight).atZone(ZoneOffset.UTC).toLocalDate()
-                        // Keep the original time of day if there was one, otherwise 20:00.
-                        val time = v.at?.takeUnless { v.imported }
-                            ?.let { Instant.ofEpochMilli(it).atZone(zone).toLocalTime() }
-                            ?: LocalTime.of(20, 0)
-                        onSetViewingTime(v.viewId, day.atTime(time).atZone(zone).toInstant().toEpochMilli(), zone.id)
-                    }
-                }) { Text("Übernehmen") }
-            },
-            dismissButton = { TextButton(onClick = { editing = null }) { Text("Abbrechen") } },
-        ) {
-            DatePicker(state = state)
+            val initial = (day ?: (v.at ?: System.currentTimeMillis()).let { Instant.ofEpochMilli(it).atZone(zone).toLocalDate() })
+                .atStartOfDay(ZoneOffset.UTC).toInstant().toEpochMilli()
+            val state = rememberDatePickerState(initialSelectedDateMillis = initial)
+            DatePickerDialog(
+                onDismissRequest = closeEditing,
+                confirmButton = {
+                    TextButton(
+                        onClick = {
+                            state.selectedDateMillis?.let { utcMidnight ->
+                                pendingDay = Instant.ofEpochMilli(utcMidnight).atZone(ZoneOffset.UTC).toLocalDate()
+                                choosingTime = true
+                            }
+                        },
+                        enabled = state.selectedDateMillis != null,
+                    ) { Text("Weiter") }
+                },
+                dismissButton = { TextButton(onClick = closeEditing) { Text("Abbrechen") } },
+            ) {
+                DatePicker(state = state)
+            }
+        } else {
+            // Step 2: the time of day, starting at the viewing's own time (20:00 without a real one).
+            val start = v.at?.takeUnless { v.imported }
+                ?.let { Instant.ofEpochMilli(it).atZone(zone).toLocalTime() }
+                ?: LocalTime.of(20, 0)
+            val timeState = rememberTimePickerState(initialHour = start.hour, initialMinute = start.minute, is24Hour = true)
+            AlertDialog(
+                onDismissRequest = closeEditing,
+                title = { Text("Uhrzeit · ${day.format(dateFormat)}") },
+                text = { TimePicker(state = timeState) },
+                confirmButton = {
+                    TextButton(onClick = {
+                        val at = day.atTime(timeState.hour, timeState.minute).atZone(zone).toInstant().toEpochMilli()
+                        closeEditing()
+                        onSetViewingTime(v.viewId, at, zone.id)
+                    }) { Text("Übernehmen") }
+                },
+                dismissButton = { TextButton(onClick = { choosingTime = false }) { Text("Zurück") } },
+            )
         }
     }
 }
